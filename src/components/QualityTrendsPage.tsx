@@ -231,11 +231,11 @@ export const QualityTrendsPage: React.FC<QualityTrendsPageProps> = ({
             {tr(lang, 'noRecordsFound')}
           </div>
         ) : (
-          <div className="w-100 overflow-auto">
+          <div className="w-100 sl-chart-scroll">
             <svg
               viewBox={`0 0 ${W} ${H}`}
               className="w-100"
-              style={{ minWidth: '520px', maxHeight: '280px' }}
+              style={{ maxHeight: '300px' }}
               role="img"
               aria-label="Quality Trend Chart"
             >
@@ -257,7 +257,7 @@ export const QualityTrendsPage: React.FC<QualityTrendsPageProps> = ({
                       x={padL - 8}
                       y={y + 4}
                       textAnchor="end"
-                      fontSize="11"
+                      fontSize="13"
                       fontFamily="IBM Plex Mono, monospace"
                       fill="var(--chart-axis)"
                     >
@@ -323,7 +323,7 @@ export const QualityTrendsPage: React.FC<QualityTrendsPageProps> = ({
                       x={cx}
                       y={H - 10}
                       textAnchor="middle"
-                      fontSize="10"
+                      fontSize="12"
                       fontFamily="IBM Plex Mono, monospace"
                       fill="var(--chart-axis)"
                     >

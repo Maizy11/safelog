@@ -297,7 +297,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <button
               key={act.page}
               type="button"
-              className={`btn flex-shrink-0 text-nowrap ${
+              className={`btn flex-shrink-0 ${
                 idx === 0 ? 'btn-primary' : 'btn-outline-primary'
               }`}
               onClick={() => onNavigate(act.page)}
