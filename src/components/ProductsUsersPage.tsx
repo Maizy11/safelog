@@ -293,7 +293,10 @@ export const UsersPage: React.FC<UsersPageProps> = ({
       s.factoryName.toLowerCase().includes(q) ||
       s.email.toLowerCase().includes(q) ||
       s.selectedPlan.toLowerCase().includes(q) ||
-      s.role.toLowerCase().includes(q)
+      s.role.toLowerCase().includes(q) ||
+      (s.certifications || []).some((c) => c.toLowerCase().includes(q)) ||
+      (s.referralSource || '').toLowerCase().includes(q) ||
+      (s.quoteNotes || '').toLowerCase().includes(q)
     );
   });
 
@@ -322,6 +325,9 @@ export const UsersPage: React.FC<UsersPageProps> = ({
         'WhatsApp',
         'Role',
         'Selected Plan',
+        'Certifications',
+        'Heard From',
+        'Quote Notes',
         'Trial Start',
         'Trial End',
       ],
@@ -332,6 +338,11 @@ export const UsersPage: React.FC<UsersPageProps> = ({
         s.phone || '—',
         s.role,
         s.selectedPlan,
+        s.certifications && s.certifications.length > 0
+          ? s.certifications.join('; ')
+          : '—',
+        s.referralSource || '—',
+        s.quoteNotes || '—',
         s.trialStartedAt,
         s.trialEndsAt,
       ])
@@ -444,6 +455,8 @@ export const UsersPage: React.FC<UsersPageProps> = ({
                     <th>{tr(lang, 'emailLabel')}</th>
                     <th>WhatsApp</th>
                     <th>{tr(lang, 'selectedPlanLabel')}</th>
+                    <th>{tr(lang, 'certificationsCol')}</th>
+                    <th>{tr(lang, 'heardFromCol')}</th>
                     <th>{tr(lang, 'roleLabel')}</th>
                     <th>Trial Window</th>
                   </tr>
@@ -451,7 +464,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({
                 <tbody>
                   {filteredSubscribers.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="text-center py-3" style={{ color: 'var(--muted)' }}>
+                      <td colSpan={9} className="text-center py-3" style={{ color: 'var(--muted)' }}>
                         {subscribersLoading ? tr(lang, 'signingIn') : tr(lang, 'noRecordsFound')}
                       </td>
                     </tr>
@@ -466,7 +479,25 @@ export const UsersPage: React.FC<UsersPageProps> = ({
                           <span className="sl-badge sl-badge-info mono">
                             {s.selectedPlan}
                           </span>
+                          {s.quoteNotes && (
+                            <div
+                              style={{
+                                fontSize: '11.5px',
+                                color: 'var(--muted)',
+                                maxWidth: '220px',
+                                marginTop: '4px',
+                              }}
+                            >
+                              {s.quoteNotes}
+                            </div>
+                          )}
                         </td>
+                        <td style={{ fontSize: '12.5px', maxWidth: '200px' }}>
+                          {s.certifications && s.certifications.length > 0
+                            ? s.certifications.join(', ')
+                            : '—'}
+                        </td>
+                        <td>{s.referralSource || '—'}</td>
                         <td>{s.role}</td>
                         <td className="mono" style={{ fontSize: '12.5px' }}>
                           {s.trialStartedAt} → {s.trialEndsAt}

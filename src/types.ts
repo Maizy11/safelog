@@ -36,6 +36,9 @@ export interface User {
   trialStartedAt?: string;
   trialEndsAt?: string;
   commitmentConfirmed?: boolean;
+  certifications?: string[];
+  referralSource?: string;
+  quoteNotes?: string;
 }
 
 export type WorkspaceMode = 'sample' | 'cloud';
@@ -51,6 +54,9 @@ export interface SubscriberRecord {
   trialStartedAt: string;
   trialEndsAt: string;
   workspaceId: string;
+  certifications?: string[];
+  referralSource?: string;
+  quoteNotes?: string;
 }
 
 export type ProductType = string;

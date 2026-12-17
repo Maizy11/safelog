@@ -76,6 +76,20 @@
             "Custom"
           ]
         },
+        "certifications": {
+          "type": "array",
+          "description": "Selected food safety standards or certifications held or planned by the factory."
+        },
+        "referralSource": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "quoteNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
         "trialStartedAt": {
           "type": "string",
           "minLength": 10,

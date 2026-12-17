@@ -222,6 +222,9 @@ export default function App() {
               trialStartedAt: sub.trialStartedAt,
               trialEndsAt: sub.trialEndsAt,
               commitmentConfirmed: true,
+              certifications: sub.certifications,
+              referralSource: sub.referralSource,
+              quoteNotes: sub.quoteNotes,
             };
             const loaded = await loadWorkspaceFromFirestore(
               sub.workspaceId,
@@ -455,6 +458,9 @@ export default function App() {
           trialStartedAt: sub.trialStartedAt,
           trialEndsAt: sub.trialEndsAt,
           commitmentConfirmed: true,
+          certifications: sub.certifications,
+          referralSource: sub.referralSource,
+          quoteNotes: sub.quoteNotes,
         };
         const loaded = await loadWorkspaceFromFirestore(
           sub.workspaceId,
@@ -515,6 +521,9 @@ export default function App() {
     phone?: string;
     role: UserRole;
     selectedPlan: PlanTier;
+    certifications?: string[];
+    referralSource?: string;
+    quoteNotes?: string;
   }): Promise<{ ok: boolean; error?: string; createdUser?: User }> => {
     setAuthBusy(true);
     setPendingConfirmedCloud(true);
@@ -531,7 +540,18 @@ export default function App() {
         phone: payload.phone,
         role: payload.role,
         selectedPlan: payload.selectedPlan,
+        certifications: payload.certifications,
+        referralSource: payload.referralSource,
+        quoteNotes: payload.quoteNotes,
       });
+
+      const certNote =
+        payload.certifications && payload.certifications.length > 0
+          ? ` · Certs: ${payload.certifications.join(', ')}`
+          : '';
+      const refNote = payload.referralSource
+        ? ` · Source: ${payload.referralSource}`
+        : '';
 
       const signupTrail = makeTrail(
         ownerUser,
@@ -539,7 +559,7 @@ export default function App() {
         'Create',
         ownerUser.id,
         '—',
-        `${payload.factoryName} · ${payload.role} · Plan: ${payload.selectedPlan} · 14d trial (${ownerUser.trialStartedAt} to ${ownerUser.trialEndsAt})`
+        `${payload.factoryName} · ${payload.role} · Plan: ${payload.selectedPlan}${certNote}${refNote} · 14d trial (${ownerUser.trialStartedAt} to ${ownerUser.trialEndsAt})`
       );
 
       // Save initial trail into the blank workspace in Firestore

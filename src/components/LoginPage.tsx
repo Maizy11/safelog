@@ -25,12 +25,38 @@ interface LoginPageProps {
     phone?: string;
     role: UserRole;
     selectedPlan: PlanTier;
+    certifications?: string[];
+    referralSource?: string;
+    quoteNotes?: string;
   }) => Promise<{ ok: boolean; error?: string; createdUser?: User }>;
   onEnterConfirmedWorkspace: (user: User) => void;
   onExploreDemoFromConfirm: (user: User) => void;
   rememberedEmail: string;
   authBusy: boolean;
 }
+
+const CERTIFICATION_OPTIONS = [
+  'Halal (JAKIM/JHEAINS)',
+  'MeSTI (KKM)',
+  'HACCP',
+  'GMP',
+  'ISO 22000',
+  'FSSC 22000',
+  'SQF',
+  'BRC',
+  'BeSS',
+  'Planning Soon',
+  'Other',
+] as const;
+
+const REFERRAL_SOURCES = [
+  'Threads',
+  'WhatsApp',
+  'Facebook',
+  'Instagram',
+  'TikTok',
+  'Other',
+] as const;
 
 export const LoginPage: React.FC<LoginPageProps> = ({
   lang,
@@ -60,6 +86,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
   // Create Free Trial Account state (Cloud blank workspace)
   const [selectedPlan, setSelectedPlan] = useState<PlanTier>('Starter RM150');
+  const [selectedCerts, setSelectedCerts] = useState<string[]>([]);
+  const [otherCertText, setOtherCertText] = useState('');
+  const [referralSource, setReferralSource] = useState('');
+  const [quoteNotes, setQuoteNotes] = useState('');
   const [fullName, setFullName] = useState('');
   const [nameManuallyEdited, setNameManuallyEdited] = useState(false);
   const [factoryName, setFactoryName] = useState('');
@@ -156,6 +186,39 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
   };
 
+  const toggleCertification = (cert: string) => {
+    setSelectedCerts((prev) =>
+      prev.includes(cert) ? prev.filter((c) => c !== cert) : [...prev, cert]
+    );
+  };
+
+  const getResolvedCertifications = () =>
+    selectedCerts.map((c) =>
+      c === 'Other' && otherCertText.trim()
+        ? `Other: ${otherCertText.trim()}`
+        : c
+    );
+
+  const buildQuoteWhatsappHref = () => {
+    const resolvedCerts = getResolvedCertifications();
+    const parts = [
+      `Hi SafeLog team, I would like to request a Custom Plan quote for ${
+        factoryName.trim() || 'my factory'
+      }.`,
+    ];
+    if (fullName.trim()) parts.push(`Name: ${fullName.trim()}`);
+    if (signupEmail.trim()) parts.push(`Email: ${signupEmail.trim()}`);
+    if (resolvedCerts.length > 0) {
+      parts.push(`Certifications: ${resolvedCerts.join(', ')}`);
+    }
+    if (quoteNotes.trim()) {
+      parts.push(`Requirements: ${quoteNotes.trim()}`);
+    }
+    return `https://wa.me/601128885031?text=${encodeURIComponent(
+      parts.join('\n')
+    )}`;
+  };
+
   const handleSignupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSignupError('');
@@ -174,6 +237,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       phone: phone.trim() || undefined,
       role: signupRole,
       selectedPlan,
+      certifications: getResolvedCertifications(),
+      referralSource: referralSource || undefined,
+      quoteNotes: selectedPlan === 'Custom' ? quoteNotes.trim() || undefined : undefined,
     });
     if (!res.ok) {
       setSignupError(res.error || tr(lang, 'googleActivationFailed'));
@@ -191,6 +257,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     desc: string;
     hasTrialBadge: boolean;
     recommended?: boolean;
+    flexibleTag?: boolean;
+    isQuoteAction?: boolean;
   }[] = [
     {
       tier: 'Starter RM150',
@@ -216,10 +284,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     },
     {
       tier: 'Custom',
-      title: 'Custom',
-      price: 'Custom',
+      title: tr(lang, 'planCustomTitle'),
+      price: tr(lang, 'requestQuoteLabel'),
       desc: tr(lang, 'planCustomDesc'),
       hasTrialBadge: false,
+      flexibleTag: true,
+      isQuoteAction: true,
     },
   ];
 
@@ -616,20 +686,54 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       {confirmedUser.factoryName}
                     </span>
                   </div>
-                  <div className="d-flex justify-content-between py-1">
+                  <div className="d-flex justify-content-between py-1 gap-2">
                     <span style={{ color: 'var(--muted)' }}>
                       {tr(lang, 'selectedPlanLabel')}
                     </span>
-                    <span className="fw-semibold mono">
-                      {confirmedUser.selectedPlan} · 14d Free
+                    <span className="fw-semibold mono text-end">
+                      {confirmedUser.selectedPlan === 'Custom'
+                        ? `${tr(lang, 'planCustomTitle')} · ${tr(lang, 'requestQuoteLabel')}`
+                        : `${confirmedUser.selectedPlan} · 14d Free`}
                     </span>
                   </div>
-                  <div className="d-flex justify-content-between py-1">
+                  <div className="d-flex justify-content-between py-1 gap-2">
                     <span style={{ color: 'var(--muted)' }}>
                       {tr(lang, 'accountRoleLabel')}
                     </span>
                     <span className="fw-medium">{confirmedUser.role}</span>
                   </div>
+                  {confirmedUser.certifications &&
+                    confirmedUser.certifications.length > 0 && (
+                      <div className="d-flex justify-content-between py-1 gap-2">
+                        <span style={{ color: 'var(--muted)' }}>
+                          {tr(lang, 'certificationsCol')}
+                        </span>
+                        <span className="fw-medium text-end">
+                          {confirmedUser.certifications.join(', ')}
+                        </span>
+                      </div>
+                    )}
+                  {confirmedUser.referralSource && (
+                    <div className="d-flex justify-content-between py-1 gap-2">
+                      <span style={{ color: 'var(--muted)' }}>
+                        {tr(lang, 'heardFromCol')}
+                      </span>
+                      <span className="fw-medium">
+                        {confirmedUser.referralSource}
+                      </span>
+                    </div>
+                  )}
+                  {confirmedUser.quoteNotes && (
+                    <div
+                      className="pt-2 mt-1"
+                      style={{ borderTop: '1px solid var(--line)' }}
+                    >
+                      <div style={{ color: 'var(--muted)', fontSize: '12px' }}>
+                        {tr(lang, 'quoteNotesCol')}
+                      </div>
+                      <div className="fw-medium">{confirmedUser.quoteNotes}</div>
+                    </div>
+                  )}
                 </div>
 
                 <div
@@ -646,7 +750,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </div>
                   <div className="d-flex flex-wrap align-items-center gap-2">
                     <a
-                      href="mailto:safelogservices@gmail.com?subject=SafeLog%2014-Day%20Pilot%20Support"
+                      href={`mailto:safelogservices@gmail.com?subject=${encodeURIComponent(
+                        confirmedUser.selectedPlan === 'Custom'
+                          ? `SafeLog Custom Quote Request - ${
+                              confirmedUser.factoryName || 'Factory'
+                            }`
+                          : 'SafeLog 14-Day Pilot Support'
+                      )}`}
                       className="btn btn-outline-primary btn-sm"
                     >
                       <i className="bi bi-envelope me-1" />
@@ -654,9 +764,21 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </a>
                     <a
                       href={`https://wa.me/601128885031?text=${encodeURIComponent(
-                        `Hi SafeLog team, I just started a 14-Day Free Trial for ${
-                          confirmedUser.factoryName || 'my factory'
-                        } (${confirmedUser.selectedPlan}).`
+                        confirmedUser.selectedPlan === 'Custom'
+                          ? `Hi SafeLog team, I submitted a Custom Plan quote request for ${
+                              confirmedUser.factoryName || 'my factory'
+                            }.${
+                              confirmedUser.certifications?.length
+                                ? `\nCertifications: ${confirmedUser.certifications.join(', ')}`
+                                : ''
+                            }${
+                              confirmedUser.quoteNotes
+                                ? `\nRequirements: ${confirmedUser.quoteNotes}`
+                                : ''
+                            }`
+                          : `Hi SafeLog team, I just started a 14-Day Free Trial for ${
+                              confirmedUser.factoryName || 'my factory'
+                            } (${confirmedUser.selectedPlan}).`
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -666,7 +788,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         className="bi bi-whatsapp me-1"
                         style={{ color: 'var(--pass)' }}
                       />
-                      {tr(lang, 'whatsappGuideLink')} · 011-2888 5031
+                      {confirmedUser.selectedPlan === 'Custom'
+                        ? tr(lang, 'requestQuoteWhatsappBtn')
+                        : tr(lang, 'whatsappGuideLink')}{' '}
+                      · 011-2888 5031
                     </a>
                   </div>
                 </div>
@@ -901,11 +1026,77 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   {tr(lang, 'plansBanner')}
                 </div>
 
-                {/* 2. 4 Monthly Plan Cards (2x2 compact grid) */}
+                {/* 1b. Food Safety Standards / Certifications */}
                 <div className="mb-3">
                   <div
-                    className="fw-medium mb-1"
-                    style={{ fontSize: '12.5px', color: 'var(--muted)' }}
+                    className="fw-semibold mb-1"
+                    style={{ fontSize: '13px', color: 'var(--ink)' }}
+                  >
+                    {tr(lang, 'certificationsLabel')}
+                  </div>
+                  <div
+                    className="mb-2"
+                    style={{ fontSize: '12px', color: 'var(--muted)' }}
+                  >
+                    {tr(lang, 'certificationsHint')}
+                  </div>
+                  <div className="d-flex flex-wrap gap-2">
+                    {CERTIFICATION_OPTIONS.map((cert) => {
+                      const active = selectedCerts.includes(cert);
+                      return (
+                        <button
+                          key={cert}
+                          type="button"
+                          onClick={() => toggleCertification(cert)}
+                          aria-pressed={active}
+                          className="d-inline-flex align-items-center gap-1"
+                          style={{
+                            borderRadius: '8px',
+                            padding: '6px 11px',
+                            minHeight: '34px',
+                            fontSize: '12.5px',
+                            fontWeight: active ? 600 : 500,
+                            border: active
+                              ? '1.5px solid var(--blue)'
+                              : '1px solid var(--input-border)',
+                            backgroundColor: active
+                              ? 'var(--plan-active-bg)'
+                              : 'var(--panel)',
+                            color: active ? 'var(--info)' : 'var(--ink)',
+                            cursor: 'pointer',
+                            transition:
+                              'border-color 140ms ease, background-color 140ms ease',
+                          }}
+                        >
+                          {active && (
+                            <i
+                              className="bi bi-check2"
+                              style={{ fontSize: '13px' }}
+                            />
+                          )}
+                          <span>{cert}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {selectedCerts.includes('Other') && (
+                    <input
+                      type="text"
+                      className="form-control mt-2"
+                      value={otherCertText}
+                      onChange={(e) => setOtherCertText(e.target.value)}
+                      placeholder={tr(lang, 'otherCertPlaceholder')}
+                      maxLength={60}
+                      style={{ fontSize: '13px' }}
+                    />
+                  )}
+                </div>
+
+                {/* 2. 4 Monthly Plan Cards (2x2 grid) */}
+                <div className="mb-3">
+                  <div
+                    className="fw-semibold mb-2"
+                    style={{ fontSize: '13px', color: 'var(--ink)' }}
                   >
                     {tr(lang, 'planSelectLabel')}
                   </div>
@@ -913,13 +1104,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     {planCards.map((plan) => {
                       const active = selectedPlan === plan.tier;
                       return (
-                        <div className="col-6" key={plan.tier}>
+                        <div className="col-12 col-sm-6" key={plan.tier}>
                           <button
                             type="button"
                             onClick={() => setSelectedPlan(plan.tier)}
-                            className="w-100 h-100 text-start p-2"
+                            aria-pressed={active}
+                            className="w-100 h-100 text-start p-2 p-sm-3"
                             style={{
-                              borderRadius: '8px',
+                              borderRadius: '10px',
                               border: active
                                 ? '1.5px solid var(--blue)'
                                 : '1px solid var(--line)',
@@ -929,58 +1121,135 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                               cursor: 'pointer',
                             }}
                           >
-                            <div className="d-flex align-items-center justify-content-between gap-1 flex-wrap mb-1">
-                              <span
-                                className="fw-semibold"
-                                style={{ fontSize: '13px', color: 'var(--ink)' }}
-                              >
-                                {plan.title}
-                              </span>
+                            <div className="d-flex align-items-center gap-1 flex-wrap mb-2">
                               {plan.recommended && (
                                 <span
                                   className="sl-badge sl-badge-info"
                                   style={{
                                     fontSize: '10px',
-                                    padding: '1px 5px',
+                                    padding: '2px 6px',
+                                    textTransform: 'uppercase',
                                   }}
                                 >
                                   {tr(lang, 'planRecommended')}
                                 </span>
                               )}
-                            </div>
-                            <div
-                              className="mono fw-semibold mb-1"
-                              style={{ fontSize: '14px', color: 'var(--ink)' }}
-                            >
-                              {plan.price}
-                            </div>
-                            <div
-                              style={{
-                                fontSize: '11px',
-                                color: 'var(--muted)',
-                                lineHeight: 1.3,
-                              }}
-                            >
-                              {plan.desc}
-                            </div>
-                            {plan.hasTrialBadge && (
-                              <div className="mt-1">
+                              {plan.hasTrialBadge && (
                                 <span
                                   className="sl-badge sl-badge-success"
                                   style={{
                                     fontSize: '10px',
-                                    padding: '1px 6px',
+                                    padding: '2px 6px',
                                   }}
                                 >
                                   {tr(lang, 'planFreeTrialTag')}
                                 </span>
-                              </div>
-                            )}
+                              )}
+                              {plan.flexibleTag && (
+                                <span
+                                  className="sl-badge sl-badge-secondary"
+                                  style={{
+                                    fontSize: '10px',
+                                    padding: '2px 6px',
+                                  }}
+                                >
+                                  {tr(lang, 'planFlexibleTag')}
+                                </span>
+                              )}
+                            </div>
+                            <div className="d-flex align-items-baseline justify-content-between gap-2 mb-1">
+                              <span
+                                className="fw-semibold"
+                                style={{ fontSize: '14px', color: 'var(--ink)' }}
+                              >
+                                {plan.title}
+                              </span>
+                              <span
+                                className={
+                                  plan.isQuoteAction
+                                    ? 'fw-semibold'
+                                    : 'mono fw-semibold'
+                                }
+                                style={{
+                                  fontSize: plan.isQuoteAction ? '12.5px' : '13.5px',
+                                  color: plan.isQuoteAction
+                                    ? 'var(--blue)'
+                                    : 'var(--ink)',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {plan.price}
+                              </span>
+                            </div>
+                            <div
+                              style={{
+                                fontSize: '11.5px',
+                                color: 'var(--muted)',
+                                lineHeight: 1.35,
+                              }}
+                            >
+                              {plan.desc}
+                            </div>
                           </button>
                         </div>
                       );
                     })}
                   </div>
+
+                  {/* Custom Plan Request Quote Panel */}
+                  {selectedPlan === 'Custom' && (
+                    <div
+                      className="mt-2 p-3"
+                      style={{
+                        backgroundColor: 'var(--plan-active-bg)',
+                        border: '1px solid var(--badge-info-bd)',
+                        borderRadius: '8px',
+                      }}
+                    >
+                      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <span
+                          className="fw-semibold"
+                          style={{ fontSize: '13px', color: 'var(--ink)' }}
+                        >
+                          <i
+                            className="bi bi-chat-square-text me-2"
+                            style={{ color: 'var(--blue)' }}
+                          />
+                          {tr(lang, 'customQuoteTitle')}
+                        </span>
+                        <a
+                          href={buildQuoteWhatsappHref()}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-outline-primary btn-sm"
+                          style={{ fontSize: '12px' }}
+                        >
+                          <i
+                            className="bi bi-whatsapp me-1"
+                            style={{ color: 'var(--pass)' }}
+                          />
+                          {tr(lang, 'requestQuoteWhatsappBtn')}
+                        </a>
+                      </div>
+                      <label
+                        className="form-label fw-medium mb-1"
+                        htmlFor="signup-quote-notes"
+                        style={{ fontSize: '12px', color: 'var(--muted)' }}
+                      >
+                        {tr(lang, 'customQuoteLabel')}
+                      </label>
+                      <textarea
+                        id="signup-quote-notes"
+                        className="form-control"
+                        rows={2}
+                        maxLength={500}
+                        value={quoteNotes}
+                        onChange={(e) => setQuoteNotes(e.target.value)}
+                        placeholder={tr(lang, 'customQuotePlaceholder')}
+                        style={{ fontSize: '13px' }}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {signupError && (
@@ -1081,22 +1350,48 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </div>
                   </div>
 
-                  <div className="mb-2">
-                    <label
-                      className="form-label fw-medium mb-1"
-                      htmlFor="signup-phone"
-                      style={{ fontSize: '12.5px' }}
-                    >
-                      {tr(lang, 'phoneLabel')}
-                    </label>
-                    <input
-                      id="signup-phone"
-                      type="tel"
-                      className="form-control mono"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="012-345 6789"
-                    />
+                  <div className="row g-2 mb-2">
+                    <div className="col-12 col-sm-6">
+                      <label
+                        className="form-label fw-medium mb-1"
+                        htmlFor="signup-phone"
+                        style={{ fontSize: '12.5px' }}
+                      >
+                        {tr(lang, 'phoneLabel')}
+                      </label>
+                      <input
+                        id="signup-phone"
+                        type="tel"
+                        className="form-control mono"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="012-345 6789"
+                      />
+                    </div>
+                    <div className="col-12 col-sm-6">
+                      <label
+                        className="form-label fw-medium mb-1"
+                        htmlFor="signup-referral"
+                        style={{ fontSize: '12.5px' }}
+                      >
+                        {tr(lang, 'hearAboutLabel')}
+                      </label>
+                      <select
+                        id="signup-referral"
+                        className="form-select"
+                        value={referralSource}
+                        onChange={(e) => setReferralSource(e.target.value)}
+                      >
+                        <option value="">
+                          {tr(lang, 'selectOptionPlaceholder')}
+                        </option>
+                        {REFERRAL_SOURCES.map((src) => (
+                          <option key={src} value={src}>
+                            {src}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
 
                   <div className="form-check my-2">
@@ -1124,6 +1419,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   >
                     {authBusy
                       ? tr(lang, 'creatingWorkspace')
+                      : selectedPlan === 'Custom'
+                      ? tr(lang, 'submitCustomQuoteBtn')
                       : tr(lang, 'startPilotButton')}
                   </button>
                   <div

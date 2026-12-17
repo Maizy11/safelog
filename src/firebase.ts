@@ -193,6 +193,11 @@ export async function getSubscriberProfile(
       trialStartedAt: String(data.trialStartedAt || ''),
       trialEndsAt: String(data.trialEndsAt || ''),
       workspaceId: String(data.workspaceId || uid),
+      certifications: Array.isArray(data.certifications)
+        ? data.certifications.map((c) => String(c))
+        : [],
+      referralSource: String(data.referralSource || ''),
+      quoteNotes: String(data.quoteNotes || ''),
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
@@ -207,12 +212,22 @@ export async function createTrialSubscriberAndWorkspace(params: {
   phone?: string;
   role: UserRole;
   selectedPlan: PlanTier;
+  certifications?: string[];
+  referralSource?: string;
+  quoteNotes?: string;
 }): Promise<{ subscriber: SubscriberRecord; ownerUser: User }> {
   const uid = sanitizeId(params.fbUser.uid);
   const start = new Date();
   const end = new Date(start.getTime() + 14 * 24 * 60 * 60 * 1000);
   const trialStartedAt = start.toISOString().slice(0, 10);
   const trialEndsAt = end.toISOString().slice(0, 10);
+
+  const sanitizedCerts = (params.certifications || [])
+    .map((c) => c.trim().slice(0, 80))
+    .filter(Boolean)
+    .slice(0, 15);
+  const sanitizedReferral = (params.referralSource || '').trim().slice(0, 60);
+  const sanitizedQuoteNotes = (params.quoteNotes || '').trim().slice(0, 500);
 
   const subscriber: SubscriberRecord = {
     uid,
@@ -225,6 +240,9 @@ export async function createTrialSubscriberAndWorkspace(params: {
     trialStartedAt,
     trialEndsAt,
     workspaceId: uid,
+    certifications: sanitizedCerts,
+    referralSource: sanitizedReferral,
+    quoteNotes: sanitizedQuoteNotes,
   };
 
   const batch = writeBatch(db);
@@ -269,6 +287,9 @@ export async function createTrialSubscriberAndWorkspace(params: {
     trialStartedAt,
     trialEndsAt,
     commitmentConfirmed: true,
+    certifications: sanitizedCerts,
+    referralSource: sanitizedReferral || undefined,
+    quoteNotes: sanitizedQuoteNotes || undefined,
   };
 
   return { subscriber, ownerUser };
@@ -487,6 +508,11 @@ export async function loadAllSubscribersForAdmin(): Promise<SubscriberRecord[]> 
         trialStartedAt: String(data.trialStartedAt || ''),
         trialEndsAt: String(data.trialEndsAt || ''),
         workspaceId: String(data.workspaceId || d.id),
+        certifications: Array.isArray(data.certifications)
+          ? data.certifications.map((c) => String(c))
+          : [],
+        referralSource: String(data.referralSource || ''),
+        quoteNotes: String(data.quoteNotes || ''),
       };
     });
   } catch (error) {

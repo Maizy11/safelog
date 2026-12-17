@@ -93,6 +93,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'name', 'email', 'factoryName', 'phone', 'role',
           'selectedPlan', 'trialStartedAt', 'trialEndsAt', 'workspaceId',
+          'certifications', 'referralSource', 'quoteNotes',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
@@ -102,6 +103,13 @@ service cloud.firestore {
         data.phone is string && data.phone.size() <= 40 &&
         isValidUserRole(data.role) &&
         isValidPlan(data.selectedPlan) &&
+        (!('certifications' in data) || (
+          data.certifications is list &&
+          data.certifications.size() <= 15 &&
+          (data.certifications.size() == 0 || (data.certifications[0] is string && data.certifications[0].size() <= 80))
+        )) &&
+        (!('referralSource' in data) || (data.referralSource is string && data.referralSource.size() <= 60)) &&
+        (!('quoteNotes' in data) || (data.quoteNotes is string && data.quoteNotes.size() <= 500)) &&
         data.trialStartedAt is string && data.trialStartedAt.size() == 10 &&
         data.trialStartedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
         data.trialEndsAt is string && data.trialEndsAt.size() == 10 &&
@@ -188,7 +196,10 @@ service cloud.firestore {
             incoming().role == existing().role &&
             incoming().trialStartedAt == existing().trialStartedAt &&
             incoming().trialEndsAt == existing().trialEndsAt &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'factoryName', 'phone', 'selectedPlan', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'factoryName', 'phone', 'selectedPlan',
+              'certifications', 'referralSource', 'quoteNotes', 'updatedAt'
+            ])
           )
         );
 
