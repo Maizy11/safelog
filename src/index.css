@@ -80,6 +80,17 @@
   --mobile-nav-bg: rgba(15, 23, 42, 0.96);
   --chart-grid: #1E293B;
   --chart-axis: #94A3B8;
+  color-scheme: dark;
+}
+
+input[type="radio"],
+input[type="checkbox"] {
+  accent-color: var(--blue);
+}
+
+.form-select option {
+  background-color: var(--input-bg);
+  color: var(--ink);
 }
 
 body {

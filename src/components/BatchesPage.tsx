@@ -282,7 +282,7 @@ export const BatchesPage: React.FC<BatchesPageProps> = ({
             <div
               className="p-3 mb-3"
               style={{
-                backgroundColor: '#F8F9FB',
+                backgroundColor: 'var(--surface-subtle)',
                 border: '1px solid var(--line)',
                 borderRadius: '6px',
               }}
@@ -459,7 +459,7 @@ export const BatchesPage: React.FC<BatchesPageProps> = ({
                             style={{
                               flex: 1,
                               height: '7px',
-                              backgroundColor: '#E3E7EE',
+                              backgroundColor: 'var(--donut-track)',
                               borderRadius: '4px',
                               overflow: 'hidden',
                             }}

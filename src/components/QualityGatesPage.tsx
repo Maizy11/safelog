@@ -266,7 +266,7 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
                           style={{
                             flex: 1,
                             height: '10px',
-                            backgroundColor: '#E3E7EE',
+                            backgroundColor: 'var(--donut-track)',
                             borderRadius: '4px',
                             overflow: 'hidden',
                           }}
@@ -418,7 +418,7 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
               onSubmit={handleAddTemplateParam}
               className="row g-2 align-items-end p-3 mb-4"
               style={{
-                backgroundColor: '#F8F9FB',
+                backgroundColor: 'var(--surface-subtle)',
                 border: '1px solid var(--line)',
                 borderRadius: '6px',
               }}

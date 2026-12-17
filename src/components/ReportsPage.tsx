@@ -255,13 +255,13 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             <table className="table table-bordered table-sm mb-0" style={{ fontSize: '13.5px' }}>
               <tbody>
                 <tr>
-                  <th style={{ width: '25%', backgroundColor: '#F8F9FB' }}>
+                  <th style={{ width: '25%', backgroundColor: 'var(--surface-subtle)' }}>
                     Batch ID
                   </th>
                   <td className="mono" style={{ width: '25%' }}>
                     {batch.id}
                   </td>
-                  <th style={{ width: '25%', backgroundColor: '#F8F9FB' }}>
+                  <th style={{ width: '25%', backgroundColor: 'var(--surface-subtle)' }}>
                     {tr(lang, 'productionDateLabel')}
                   </th>
                   <td className="mono" style={{ width: '25%' }}>
@@ -269,21 +269,21 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   </td>
                 </tr>
                 <tr>
-                  <th style={{ backgroundColor: '#F8F9FB' }}>
+                  <th style={{ backgroundColor: 'var(--surface-subtle)' }}>
                     {tr(lang, 'product')}
                   </th>
                   <td>{product?.name}</td>
-                  <th style={{ backgroundColor: '#F8F9FB' }}>
+                  <th style={{ backgroundColor: 'var(--surface-subtle)' }}>
                     {tr(lang, 'productType')}
                   </th>
                   <td>{product ? tr(lang, product.type) : '—'}</td>
                 </tr>
                 <tr>
-                  <th style={{ backgroundColor: '#F8F9FB' }}>
+                  <th style={{ backgroundColor: 'var(--surface-subtle)' }}>
                     {tr(lang, 'status')}
                   </th>
                   <td>{tr(lang, batch.status)}</td>
-                  <th style={{ backgroundColor: '#F8F9FB' }}>
+                  <th style={{ backgroundColor: 'var(--surface-subtle)' }}>
                     {tr(lang, 'shelfLifeLabel')}
                   </th>
                   <td className="mono">{product?.shelfLifeMonths} m</td>

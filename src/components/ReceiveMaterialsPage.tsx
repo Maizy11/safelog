@@ -358,7 +358,7 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
             <div
               className="p-3 mb-3"
               style={{
-                backgroundColor: '#F8F9FB',
+                backgroundColor: 'var(--surface-subtle)',
                 border: '1px solid var(--line)',
                 borderRadius: '6px',
               }}
