@@ -225,11 +225,11 @@ export const ProcessCapabilityPage: React.FC<ProcessCapabilityPageProps> = ({
             {tr(lang, 'noRecordsFound')}
           </div>
         ) : (
-          <div className="w-100 overflow-auto">
+          <div className="w-100 sl-chart-scroll">
             <svg
               viewBox={`0 0 ${W} ${H}`}
               className="w-100"
-              style={{ minWidth: '520px', maxHeight: '280px' }}
+              style={{ maxHeight: '300px' }}
               role="img"
               aria-label="Individuals Control Chart"
             >
@@ -290,7 +290,7 @@ export const ProcessCapabilityPage: React.FC<ProcessCapabilityPageProps> = ({
                   x={padL - 8}
                   y={yPos(val) + 4}
                   textAnchor="end"
-                  fontSize="11"
+                  fontSize="13"
                   fontFamily="IBM Plex Mono, monospace"
                   fill="var(--chart-axis)"
                 >
@@ -327,7 +327,7 @@ export const ProcessCapabilityPage: React.FC<ProcessCapabilityPageProps> = ({
                       x={xPos(i)}
                       y={H - 10}
                       textAnchor="middle"
-                      fontSize="10"
+                      fontSize="12"
                       fontFamily="IBM Plex Mono, monospace"
                       fill="var(--chart-axis)"
                     >

@@ -150,6 +150,17 @@ h1, h2, h3, h4, h5, h6 {
   font-size: 13.5px;
 }
 
+/* Reserve room for the chevron so long option text never runs under it */
+.form-select {
+  padding-right: 36px;
+  text-overflow: ellipsis;
+}
+
+.form-select-sm {
+  padding-right: 30px;
+  background-position: right 8px center;
+}
+
 /* Buttons */
 .btn {
   border-radius: 8px;
@@ -713,26 +724,70 @@ h1, h2, h3, h4, h5, h6 {
   font-weight: 600;
 }
 
-/* Horizontal chip scroll strip on mobile */
+/* Quick-action buttons: 2-up grid on phone so nothing is clipped off-screen */
 .sl-mobile-scroll-row {
-  display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  padding-bottom: 4px;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
 }
 
-.sl-mobile-scroll-row::-webkit-scrollbar {
-  display: none;
+.sl-mobile-scroll-row > .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+  line-height: 1.25;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 13.5px;
+}
+
+.sl-mobile-scroll-row > .btn:only-child {
+  grid-column: 1 / -1;
 }
 
 @media (min-width: 768px) {
   .sl-mobile-scroll-row {
+    display: flex;
     flex-wrap: wrap;
-    overflow-x: visible;
-    padding-bottom: 0;
+  }
+  .sl-mobile-scroll-row > .btn {
+    white-space: nowrap;
+    font-size: 14px;
+    padding: 9px 16px;
+  }
+}
+
+/* Login header: full-width Login / Create Account switch on phone */
+@media (max-width: 991.98px) {
+  .sl-login-auth-switch {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  .sl-login-auth-switch > .btn {
+    min-height: 38px;
+  }
+}
+
+/* Scrollable SVG charts: keep axis labels legible on narrow screens */
+.sl-chart-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sl-chart-scroll > svg {
+  min-width: 520px;
+}
+
+@media (max-width: 767.98px) {
+  .sl-chart-scroll {
+    margin-left: -4px;
+    margin-right: -4px;
+  }
+  .sl-chart-scroll > svg {
+    min-width: 600px;
   }
 }
 
@@ -744,6 +799,12 @@ h1, h2, h3, h4, h5, h6 {
   border-radius: 10px;
   padding: 32px;
   max-width: 920px;
+}
+
+@media (max-width: 767.98px) {
+  .sl-report-paper {
+    padding: 16px 14px;
+  }
 }
 
 [data-theme="dark"] .modal-content {

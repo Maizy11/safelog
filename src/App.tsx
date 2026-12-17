@@ -1572,12 +1572,14 @@ export default function App() {
                 {theme === 'dark' ? tr(lang, 'lightMode') : tr(lang, 'darkMode')}
               </span>
             </button>
-            <div className="form-check form-switch m-0 d-flex align-items-center gap-2">
+            <div className="form-check form-switch m-0 ps-0 d-flex align-items-center gap-2">
               <input
                 className="form-check-input m-0"
                 type="checkbox"
                 role="switch"
                 id="offlineModeSwitch"
+                aria-label={tr(lang, 'offlineMode')}
+                title={tr(lang, 'offlineMode')}
                 checked={state.offlineMode}
                 onChange={(e) => handleToggleOfflineMode(e.target.checked)}
               />

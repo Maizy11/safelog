@@ -419,9 +419,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             </div>
           </div>
 
-          <div className="d-flex align-items-center gap-2 ms-auto flex-wrap justify-content-end">
             <div
-              className="d-inline-flex p-1"
+              className="sl-login-auth-switch d-inline-flex p-1 order-last order-lg-0 ms-lg-auto"
               role="tablist"
               aria-label="Login or Create Free Trial Account"
               style={{
@@ -485,6 +484,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </button>
             </div>
 
+          <div className="d-flex align-items-center gap-2 ms-auto ms-lg-0">
             <button
               type="button"
               className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1"
