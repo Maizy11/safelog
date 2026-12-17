@@ -1,0 +1,252 @@
+{
+  "entities": {
+    "Admin": {
+      "title": "Admin",
+      "description": "Authorized platform administrators permitted to review pilot trial subscribers across workspaces.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Subscriber": {
+      "title": "Subscriber",
+      "description": "Pilot trial registration record storing factory details, selected monthly pricing plan, and trial window.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "factoryName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "Admin",
+            "Production Staff",
+            "QA/QC Manager",
+            "Auditor",
+            "Lead Auditor",
+            "Top Management"
+          ]
+        },
+        "selectedPlan": {
+          "type": "string",
+          "enum": [
+            "Starter RM150",
+            "Standard RM300",
+            "Pro RM450",
+            "Custom"
+          ]
+        },
+        "trialStartedAt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 32
+        },
+        "trialEndsAt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 32
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "email",
+        "factoryName",
+        "phone",
+        "role",
+        "selectedPlan",
+        "trialStartedAt",
+        "trialEndsAt",
+        "workspaceId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Isolated factory compliance workspace owned by a single pilot subscriber.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "factoryName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "selectedPlan": {
+          "type": "string",
+          "enum": [
+            "Starter RM150",
+            "Standard RM300",
+            "Pro RM450",
+            "Custom"
+          ]
+        },
+        "offlineMode": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "factoryName",
+        "selectedPlan",
+        "offlineMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceRecord": {
+      "title": "WorkspaceRecord",
+      "description": "Individual Halal, MeSTI & HACCP compliance document stored inside an isolated factory workspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "product",
+            "supplier",
+            "materialLot",
+            "batch",
+            "ccpReading",
+            "complianceRecord",
+            "audit",
+            "ncr",
+            "auditTrail",
+            "qualityReading",
+            "gateTemplate",
+            "workspaceUser"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "payload": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "ownerId",
+        "kind",
+        "status",
+        "payload",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Platform admin registry controlling access to global subscriber tracking."
+    },
+    "/subscribers/{userId}": {
+      "schema": { "$ref": "#/entities/Subscriber" },
+      "description": "Pilot trial subscriber registrations and monthly plan selections (RM150/RM300/RM450/Custom)."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Blank-by-default factory workspaces isolated per subscriber UID."
+    },
+    "/workspaces/{workspaceId}/records/{recordId}": {
+      "schema": { "$ref": "#/entities/WorkspaceRecord" },
+      "description": "Typed factory compliance entities (batches, CCP readings, suppliers, lots, checklists, audits, NCRs, audit trail)."
+    }
+  }
+}

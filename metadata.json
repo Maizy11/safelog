@@ -1,0 +1,6 @@
+{
+  "name": "SafeLog",
+  "description": "Digital Halal, MeSTI & HACCP Compliance System for small Malaysian food factories.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
