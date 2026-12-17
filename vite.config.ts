@@ -34,7 +34,8 @@ export default defineConfig(() => {
       },
     },
     server: {
-      allowedHosts: ['sb-56esac9p3cja.vercel.run'],
+      // v0 preview sandboxes get a new sb-*.vercel.run hostname each session.
+      allowedHosts: ['.vercel.run'],
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
