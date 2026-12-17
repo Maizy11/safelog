@@ -41,13 +41,18 @@ export const SuppliersPage: React.FC<SuppliersPageProps> = ({
     canEdit ? 'list' : 'list'
   );
 
+  const svConfig = state.factoryConfig?.supplierVerification;
+  const warnDays = svConfig?.expiryWarningDays ?? 30;
+  const requireCert = svConfig?.requireHalalCert ?? true;
+  const blockExpired = svConfig?.blockExpiredCertOnReceive ?? true;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     if (
       !company.trim() ||
       !contactPerson.trim() ||
-      !certificateRef.trim() ||
+      (requireCert && !certificateRef.trim()) ||
       !expiryDate
     ) {
       setErrorMsg(tr(lang, 'requiredField'));
@@ -56,7 +61,7 @@ export const SuppliersPage: React.FC<SuppliersPageProps> = ({
     onAddSupplier({
       company: company.trim(),
       contactPerson: contactPerson.trim(),
-      certificateRef: certificateRef.trim(),
+      certificateRef: certificateRef.trim() || 'N/A',
       status,
       expiryDate,
     });
@@ -98,7 +103,14 @@ export const SuppliersPage: React.FC<SuppliersPageProps> = ({
     <div>
       <div className="sl-page-header">
         <h2>{tr(lang, 'suppliersTitle')}</h2>
-        <p>{tr(lang, 'suppliersSubtitle')}</p>
+        <p className="d-flex flex-wrap align-items-center gap-2 mb-0">
+          <span>{tr(lang, 'suppliersSubtitle')}</span>
+          <span aria-hidden="true">·</span>
+          <span className="mono" style={{ fontSize: '12.5px' }}>
+            Halal Cert: {requireCert ? 'Required' : 'Optional'} · Block Expired:{' '}
+            {blockExpired ? 'Yes' : 'No'} · Warning: {warnDays}d
+          </span>
+        </p>
       </div>
 
       {canEdit && (
@@ -137,7 +149,7 @@ export const SuppliersPage: React.FC<SuppliersPageProps> = ({
               <div className="sl-alert sl-alert-danger mb-3">{errorMsg}</div>
             )}
             <div className="row g-3 align-items-end">
-              <div className="col-12 col-md-4">
+              <div className="col-12 col-md-6 col-lg-4">
                 <label className="form-label fw-medium">
                   {tr(lang, 'companyLabel')}
                 </label>
@@ -148,7 +160,7 @@ export const SuppliersPage: React.FC<SuppliersPageProps> = ({
                   onChange={(e) => setCompany(e.target.value)}
                 />
               </div>
-              <div className="col-12 col-sm-6 col-md-3">
+              <div className="col-12 col-sm-6 col-lg-3">
                 <label className="form-label fw-medium">
                   {tr(lang, 'contactPersonLabel')}
                 </label>
@@ -159,19 +171,20 @@ export const SuppliersPage: React.FC<SuppliersPageProps> = ({
                   onChange={(e) => setContactPerson(e.target.value)}
                 />
               </div>
-              <div className="col-12 col-sm-6 col-md-3">
+              <div className="col-12 col-sm-6 col-md-4 col-lg-3">
                 <label className="form-label fw-medium">
                   {tr(lang, 'certRefLabel')}
+                  {!requireCert ? ' (Optional)' : ''}
                 </label>
                 <input
                   type="text"
                   className="form-control mono"
-                  placeholder="DEMO-HALAL-MYS-..."
+                  placeholder="HALAL-MYS-..."
                   value={certificateRef}
                   onChange={(e) => setCertificateRef(e.target.value)}
                 />
               </div>
-              <div className="col-6 col-md-2">
+              <div className="col-6 col-md-4 col-lg-2">
                 <label className="form-label fw-medium">
                   {tr(lang, 'status')}
                 </label>
@@ -185,7 +198,7 @@ export const SuppliersPage: React.FC<SuppliersPageProps> = ({
                   <option value="Expired">{tr(lang, 'Expired')}</option>
                 </select>
               </div>
-              <div className="col-6 col-md-3">
+              <div className="col-6 col-md-4 col-lg-3">
                 <label className="form-label fw-medium">
                   {tr(lang, 'certExpiryLabel')}
                 </label>
@@ -196,7 +209,7 @@ export const SuppliersPage: React.FC<SuppliersPageProps> = ({
                   onChange={(e) => setExpiryDate(e.target.value)}
                 />
               </div>
-              <div className="col-12 col-md-2">
+              <div className="col-12 col-lg-2">
                 <button type="submit" className="btn btn-primary w-100">
                   {tr(lang, 'save')}
                 </button>
@@ -243,7 +256,8 @@ export const SuppliersPage: React.FC<SuppliersPageProps> = ({
               ) : (
                 filtered.map((s) => {
                   const d = daysUntil(s.expiryDate);
-                  const isExpiringSoon = s.status === 'Active' && d >= 0 && d <= 30;
+                  const isExpiringSoon =
+                    s.status === 'Active' && d >= 0 && d <= warnDays;
                   const badgeCls =
                     s.status === 'Active'
                       ? isExpiringSoon
@@ -261,7 +275,10 @@ export const SuppliersPage: React.FC<SuppliersPageProps> = ({
                         <div className="mono">{s.expiryDate}</div>
                         {isExpiringSoon && (
                           <span className="sl-badge sl-badge-warning mt-1">
-                            {tr(lang, 'expiringWithin30')} ({d}d)
+                            {warnDays === 30
+                              ? tr(lang, 'expiringWithin30')
+                              : `≤ ${warnDays}d`}{' '}
+                            ({d}d)
                           </span>
                         )}
                       </td>

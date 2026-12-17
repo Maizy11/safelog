@@ -13,6 +13,7 @@ import {
   canCreateProductionRecords,
   downloadCSV,
   getBatchGateProgress,
+  getProductTypeOptions,
   todayIsoDate,
 } from '../utils/helpers';
 import { TableToolbar } from './TableToolbar';
@@ -65,6 +66,8 @@ export const BatchesPage: React.FC<BatchesPageProps> = ({
   const [filterProduct, setFilterProduct] = useState('');
   const [filterProductType, setFilterProductType] = useState<'' | ProductType>('');
   const [quickFilter, setQuickFilter] = useState('');
+
+  const productTypes = useMemo(() => getProductTypeOptions(state), [state]);
 
   const productMap = useMemo(
     () => new Map(state.products.map((p) => [p.id, p])),
@@ -282,7 +285,8 @@ export const BatchesPage: React.FC<BatchesPageProps> = ({
             <div
               className="p-3 mb-3"
               style={{
-                backgroundColor: '#F8F9FB',
+                backgroundColor: 'var(--surface-subtle)',
+                color: 'var(--ink)',
                 border: '1px solid var(--line)',
                 borderRadius: '6px',
               }}
@@ -378,10 +382,9 @@ export const BatchesPage: React.FC<BatchesPageProps> = ({
           onFilterChange={setQuickFilter}
           onDownloadCsv={handleExport}
           extraRight={
-            <div className="d-flex flex-wrap gap-2">
+            <>
               <select
-                className="form-select form-select-sm"
-                style={{ width: '170px' }}
+                className="form-select form-select-sm sl-filter-select"
                 value={filterProduct}
                 onChange={(e) => setFilterProduct(e.target.value)}
                 aria-label={tr(lang, 'product')}
@@ -396,8 +399,7 @@ export const BatchesPage: React.FC<BatchesPageProps> = ({
                 ))}
               </select>
               <select
-                className="form-select form-select-sm"
-                style={{ width: '150px' }}
+                className="form-select form-select-sm sl-filter-select"
                 value={filterProductType}
                 onChange={(e) =>
                   setFilterProductType(e.target.value as '' | ProductType)
@@ -407,11 +409,13 @@ export const BatchesPage: React.FC<BatchesPageProps> = ({
                 <option value="">
                   {tr(lang, 'productType')}: {tr(lang, 'all')}
                 </option>
-                <option value="Seafood">{tr(lang, 'Seafood')}</option>
-                <option value="Dairy">{tr(lang, 'Dairy')}</option>
-                <option value="Confectionery">{tr(lang, 'Confectionery')}</option>
+                {productTypes.map((pt) => (
+                  <option key={pt} value={pt}>
+                    {tr(lang, pt)}
+                  </option>
+                ))}
               </select>
-            </div>
+            </>
           }
         />
 
@@ -459,7 +463,7 @@ export const BatchesPage: React.FC<BatchesPageProps> = ({
                             style={{
                               flex: 1,
                               height: '7px',
-                              backgroundColor: '#E3E7EE',
+                              backgroundColor: 'var(--donut-track)',
                               borderRadius: '4px',
                               overflow: 'hidden',
                             }}

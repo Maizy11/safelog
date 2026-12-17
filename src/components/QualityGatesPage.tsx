@@ -10,10 +10,12 @@ import {
   ProductType,
   User,
 } from '../types';
+import { buildDefaultGateTemplate } from '../factoryPresets';
 import {
   canCreateProductionRecords,
   downloadCSV,
   getBatchGateProgress,
+  getProductTypeOptions,
 } from '../utils/helpers';
 import { TableToolbar } from './TableToolbar';
 
@@ -54,8 +56,15 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
   const [deviationNote, setDeviationNote] = useState('');
   const [stageErr, setStageErr] = useState('');
 
+  const productTypes = useMemo(() => getProductTypeOptions(state), [state]);
+
   // Template editor state
-  const [tplType, setTplType] = useState<ProductType>('Seafood');
+  const [tplType, setTplType] = useState<ProductType>(
+    productTypes[0] || 'Packaged Food'
+  );
+  const selectedTplType = productTypes.includes(tplType)
+    ? tplType
+    : productTypes[0] || 'Packaged Food';
   const [tplStage, setTplStage] = useState<GateStageKey>('receiving');
   const [newParamName, setNewParamName] = useState('');
   const [newParamType, setNewParamType] = useState<
@@ -75,9 +84,10 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
   const selectedProd = selectedBatch
     ? productMap.get(selectedBatch.productId)
     : undefined;
-  const activeTemplate = state.gateTemplates.find(
-    (t) => t.productType === (selectedProd?.type || 'Seafood')
-  );
+  const targetProdType = selectedProd?.type || productTypes[0] || 'Packaged Food';
+  const activeTemplate =
+    state.gateTemplates.find((t) => t.productType === targetProdType) ||
+    buildDefaultGateTemplate(targetProdType);
 
   const openStageModal = (stageKey: GateStageKey) => {
     setStageErr('');
@@ -161,7 +171,7 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
   const handleAddTemplateParam = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newParamName.trim()) return;
-    onAddGateParam(tplType, tplStage, {
+    onAddGateParam(selectedTplType, tplStage, {
       id: `custom_${Date.now()}`,
       name: newParamName.trim(),
       type: newParamType,
@@ -172,9 +182,9 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
     setNewParamName('');
   };
 
-  const currentTplView = state.gateTemplates.find(
-    (t) => t.productType === tplType
-  );
+  const currentTplView =
+    state.gateTemplates.find((t) => t.productType === selectedTplType) ||
+    buildDefaultGateTemplate(selectedTplType);
 
   const stageTableRows = (selectedBatch?.gates || []).filter((g) => {
     if (!quickFilter.trim()) return true;
@@ -208,7 +218,7 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
           <h2>{tr(lang, 'gatesTitle')}</h2>
           <p>{tr(lang, 'gatesSubtitle')}</p>
         </div>
-        <div className="btn-group" role="group">
+        <div className="d-flex flex-wrap gap-2">
           <button
             type="button"
             className={`btn btn-sm ${
@@ -266,7 +276,7 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
                           style={{
                             flex: 1,
                             height: '10px',
-                            backgroundColor: '#E3E7EE',
+                            backgroundColor: 'var(--donut-track)',
                             borderRadius: '4px',
                             overflow: 'hidden',
                           }}
@@ -397,20 +407,18 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
         /* Templates Config Tab */
         <div className="dashboard-card">
           <div className="d-flex flex-wrap gap-2 mb-4">
-            {(['Seafood', 'Dairy', 'Confectionery'] as ProductType[]).map(
-              (pt) => (
-                <button
-                  key={pt}
-                  type="button"
-                  className={`btn btn-sm ${
-                    tplType === pt ? 'btn-primary' : 'btn-outline-primary'
-                  }`}
-                  onClick={() => setTplType(pt)}
-                >
-                  {tr(lang, pt)}
-                </button>
-              )
-            )}
+            {productTypes.map((pt) => (
+              <button
+                key={pt}
+                type="button"
+                className={`btn btn-sm ${
+                  selectedTplType === pt ? 'btn-primary' : 'btn-outline-primary'
+                }`}
+                onClick={() => setTplType(pt)}
+              >
+                {tr(lang, pt)}
+              </button>
+            ))}
           </div>
 
           {canEdit && (
@@ -418,12 +426,13 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
               onSubmit={handleAddTemplateParam}
               className="row g-2 align-items-end p-3 mb-4"
               style={{
-                backgroundColor: '#F8F9FB',
+                backgroundColor: 'var(--surface-subtle)',
+                color: 'var(--ink)',
                 border: '1px solid var(--line)',
                 borderRadius: '6px',
               }}
             >
-              <div className="col-12 col-md-3">
+              <div className="col-12 col-md-6 col-xl-3">
                 <label className="form-label small fw-medium mb-1">Stage</label>
                 <select
                   className="form-select form-select-sm"
@@ -437,7 +446,7 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
                   ))}
                 </select>
               </div>
-              <div className="col-12 col-md-3">
+              <div className="col-12 col-md-6 col-xl-3">
                 <label className="form-label small fw-medium mb-1">
                   {tr(lang, 'parameterLabel')}
                 </label>
@@ -449,7 +458,7 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
                   placeholder="e.g. Vacuum Pressure"
                 />
               </div>
-              <div className="col-6 col-md-2">
+              <div className="col-6 col-md-3 col-xl-2">
                 <label className="form-label small fw-medium mb-1">Type</label>
                 <select
                   className="form-select form-select-sm"
@@ -472,7 +481,7 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
               </div>
               {newParamType !== 'boolean' && (
                 <>
-                  <div className="col-2 col-md-1">
+                  <div className="col-6 col-md-3 col-xl-1">
                     <label className="form-label small fw-medium mb-1">Unit</label>
                     <input
                       type="text"
@@ -481,7 +490,7 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
                       onChange={(e) => setNewParamUnit(e.target.value)}
                     />
                   </div>
-                  <div className="col-2 col-md-1">
+                  <div className="col-6 col-md-3 col-xl-1">
                     <label className="form-label small fw-medium mb-1">Min</label>
                     <input
                       type="number"
@@ -491,7 +500,7 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
                       onChange={(e) => setNewParamMin(e.target.value)}
                     />
                   </div>
-                  <div className="col-2 col-md-1">
+                  <div className="col-6 col-md-3 col-xl-1">
                     <label className="form-label small fw-medium mb-1">Max</label>
                     <input
                       type="number"
@@ -503,9 +512,10 @@ export const QualityGatesPage: React.FC<QualityGatesPageProps> = ({
                   </div>
                 </>
               )}
-              <div className="col-12 col-md-1">
+              <div className="col-12 col-xl-1">
                 <button type="submit" className="btn btn-primary btn-sm w-100">
-                  +
+                  <span className="d-xl-none">+ {tr(lang, 'addItemBtn')}</span>
+                  <span className="d-none d-xl-inline">+</span>
                 </button>
               </div>
             </form>

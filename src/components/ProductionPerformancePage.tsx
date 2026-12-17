@@ -191,7 +191,7 @@ export const ProductionPerformancePage: React.FC<
                     style={{
                       width: '100%',
                       height: '12px',
-                      backgroundColor: '#ECEEF2',
+                      backgroundColor: 'var(--donut-track)',
                       borderRadius: '4px',
                       overflow: 'hidden',
                     }}

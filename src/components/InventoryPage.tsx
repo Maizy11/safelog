@@ -27,15 +27,25 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
   const canEdit = canCreateProductionRecords(user.role);
   const [quickFilter, setQuickFilter] = useState('');
 
+  const method = state.factoryConfig?.inventoryMethod || 'FEFO';
+  const warnDays = state.factoryConfig?.supplierVerification?.expiryWarningDays ?? 30;
+  const storageZones = state.factoryConfig?.storageRequirements || [];
+
   const supplierMap = useMemo(
     () => new Map(state.suppliers.map((s) => [s.id, s])),
     [state.suppliers]
   );
 
-  // Earliest-Expiry-First (FEFO) ordering
-  const fefoLots = useMemo(() => {
+  // Earliest-Expiry-First (FEFO) or First-In, First-Out (FIFO) ordering
+  const sortedLots = useMemo(() => {
     return [...state.materialLots]
-      .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))
+      .sort((a, b) =>
+        method === 'FIFO'
+          ? (a.deliveryDate || a.recordedAt).localeCompare(
+              b.deliveryDate || b.recordedAt
+            )
+          : a.expiryDate.localeCompare(b.expiryDate)
+      )
       .filter((l) => {
         if (!quickFilter.trim()) return true;
         const q = quickFilter.toLowerCase();
@@ -46,16 +56,17 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
           (sup?.company.toLowerCase().includes(q) ?? false)
         );
       });
-  }, [state.materialLots, quickFilter, supplierMap]);
+  }, [state.materialLots, quickFilter, supplierMap, method]);
 
   const handleExport = () => {
     downloadCSV(
-      'safelog-inventory-fefo.csv',
+      `safelog-inventory-${method.toLowerCase()}.csv`,
       [
         'MAT ID',
         'Lot Number',
         'Material',
         'Supplier',
+        'Delivery Date',
         'Expiry Date',
         'Received',
         'Used',
@@ -63,11 +74,12 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
         'Reorder Level',
         'Decision',
       ],
-      fefoLots.map((l) => [
+      sortedLots.map((l) => [
         l.id,
         l.lotNumber,
         l.materialName,
         supplierMap.get(l.supplierId)?.company || '',
+        l.deliveryDate,
         l.expiryDate,
         l.receivedQty,
         l.usedQty,
@@ -82,13 +94,51 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
     <div>
       <div className="sl-page-header">
         <h2>{tr(lang, 'inventoryTitle')}</h2>
-        <p>{tr(lang, 'inventorySubtitle')}</p>
+        <p>{method === 'FEFO' ? tr(lang, 'fefoDesc') : tr(lang, 'fifoDesc')}</p>
       </div>
+
+      {storageZones.length > 0 && (
+        <div className="dashboard-card mb-3 mb-md-4">
+          <div className="fw-semibold mb-2" style={{ fontSize: '14px' }}>
+            {tr(lang, 'storageRequirementsTitle')}
+          </div>
+          <div className="row g-2 g-md-3">
+            {storageZones.map((zone) => (
+              <div key={zone.id} className="col-12 col-md-4">
+                <div
+                  className="p-2 p-md-3 h-100"
+                  style={{
+                    backgroundColor: 'var(--surface-subtle)',
+                    border: '1px solid var(--line)',
+                    borderRadius: '6px',
+                  }}
+                >
+                  <div className="fw-medium" style={{ fontSize: '13.5px' }}>
+                    {zone.zoneName}
+                  </div>
+                  <div
+                    className="mono fw-semibold mt-1"
+                    style={{ fontSize: '13px', color: 'var(--blue)' }}
+                  >
+                    {zone.tempRange}
+                  </div>
+                  <div
+                    className="mt-1"
+                    style={{ fontSize: '12px', color: 'var(--muted)' }}
+                  >
+                    {zone.humidityOrNote}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="dashboard-card">
         <TableToolbar
           lang={lang}
-          title={tr(lang, 'inventoryTitle')}
+          title={`${tr(lang, 'inventoryTitle')} (${method})`}
           filterText={quickFilter}
           onFilterChange={setQuickFilter}
           onDownloadCsv={handleExport}
@@ -110,7 +160,7 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
               </tr>
             </thead>
             <tbody>
-              {fefoLots.length === 0 ? (
+              {sortedLots.length === 0 ? (
                 <tr>
                   <td
                     colSpan={9}
@@ -121,13 +171,13 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
                   </td>
                 </tr>
               ) : (
-                fefoLots.map((lot) => {
+                sortedLots.map((lot) => {
                   const sup = supplierMap.get(lot.supplierId);
                   const remaining = Math.max(0, lot.receivedQty - lot.usedQty);
                   const isLowStock =
                     lot.decision === 'Accepted' && remaining <= lot.reorderLevel;
                   const daysLeft = daysUntil(lot.expiryDate);
-                  const isNearExpiry = daysLeft >= 0 && daysLeft <= 30;
+                  const isNearExpiry = daysLeft >= 0 && daysLeft <= warnDays;
                   const isExpired = daysLeft < 0;
                   const linkedBatches = state.batches.filter((b) =>
                     b.materials.some((m) => m.lotId === lot.id)
@@ -164,6 +214,14 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
                       </td>
                       <td>
                         <div className="mono">{lot.expiryDate}</div>
+                        {lot.deliveryDate && (
+                          <div
+                            className="mono"
+                            style={{ fontSize: '11.5px', color: 'var(--muted)' }}
+                          >
+                            In: {lot.deliveryDate}
+                          </div>
+                        )}
                         {isExpired ? (
                           <span className="sl-badge sl-badge-danger mt-1">
                             {tr(lang, 'Expired')}

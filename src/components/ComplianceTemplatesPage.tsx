@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CHECKLIST_QUESTIONS, tr } from '../i18n';
 import {
   AppState,
@@ -12,6 +12,7 @@ import {
   canSubmitChecklists,
   downloadCSV,
   formatDateTime,
+  getProductTypeOptions,
 } from '../utils/helpers';
 import { TableToolbar } from './TableToolbar';
 
@@ -36,12 +37,16 @@ export const ComplianceTemplatesPage: React.FC<
   const canSubmit = canSubmitChecklists(user.role);
   const [standard, setStandard] = useState<ComplianceStandard>('Halal');
   const [batchId, setBatchId] = useState('');
-  const [answers, setAnswers] = useState<(InspectionAnswer | '')[]>([
-    '',
-    '',
-    '',
-    '',
-  ]);
+  const questions = useMemo(() => {
+    const configured = state.factoryConfig?.checklists?.[standard];
+    if (configured && configured.length > 0) return configured;
+    return CHECKLIST_QUESTIONS[lang][standard];
+  }, [state.factoryConfig, standard, lang]);
+  const productTypes = useMemo(() => getProductTypeOptions(state), [state]);
+
+  const [answers, setAnswers] = useState<(InspectionAnswer | '')[]>(() =>
+    questions.map(() => '')
+  );
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -53,7 +58,11 @@ export const ComplianceTemplatesPage: React.FC<
     canSubmit ? 'form' : 'list'
   );
 
-  const questions = CHECKLIST_QUESTIONS[lang][standard];
+  useEffect(() => {
+    setAnswers((prev) =>
+      prev.length === questions.length ? prev : questions.map(() => '')
+    );
+  }, [questions]);
 
   const batchMap = useMemo(
     () => new Map(state.batches.map((b) => [b.id, b])),
@@ -64,7 +73,8 @@ export const ComplianceTemplatesPage: React.FC<
     [state.products]
   );
 
-  const allAnswered = answers.every((a) => a !== '');
+  const allAnswered =
+    answers.length === questions.length && answers.every((a) => a !== '');
   const passedCount = answers.filter((a) => a === 'Pass').length;
   const applicableCount = answers.filter((a) => a === 'Pass' || a === 'Fail').length;
   const hasFail = answers.includes('Fail');
@@ -77,7 +87,7 @@ export const ComplianceTemplatesPage: React.FC<
     e.preventDefault();
     setErrorMsg('');
     if (!allAnswered) {
-      setErrorMsg(tr(lang, 'errChecklistIncomplete'));
+      setErrorMsg(tr(lang, 'errChecklistIncompleteDynamic'));
       return;
     }
     const finalAnswers = answers as InspectionAnswer[];
@@ -90,7 +100,7 @@ export const ComplianceTemplatesPage: React.FC<
       passedCount,
       applicableCount,
     });
-    setAnswers(['', '', '', '']);
+    setAnswers(questions.map(() => ''));
     setNotes('');
   };
 
@@ -207,8 +217,12 @@ export const ComplianceTemplatesPage: React.FC<
                   className="form-select"
                   value={standard}
                   onChange={(e) => {
-                    setStandard(e.target.value as ComplianceStandard);
-                    setAnswers(['', '', '', '']);
+                    const nextStd = e.target.value as ComplianceStandard;
+                    setStandard(nextStd);
+                    const nextQ =
+                      state.factoryConfig?.checklists?.[nextStd] ||
+                      CHECKLIST_QUESTIONS[lang][nextStd];
+                    setAnswers(nextQ.map(() => ''));
                   }}
                 >
                   <option value="Halal">Halal (JAKIM MS 1500)</option>
@@ -264,7 +278,8 @@ export const ComplianceTemplatesPage: React.FC<
             <div
               className="p-3 mb-3"
               style={{
-                backgroundColor: '#F8F9FB',
+                backgroundColor: 'var(--surface-subtle)',
+                color: 'var(--ink)',
                 border: '1px solid var(--line)',
                 borderRadius: '6px',
               }}
@@ -286,13 +301,13 @@ export const ComplianceTemplatesPage: React.FC<
                   <span style={{ fontSize: '14px', maxWidth: '640px' }}>
                     {idx + 1}. {qText}
                   </span>
-                  <div className="d-flex gap-3">
+                  <div className="d-flex flex-wrap gap-3 pt-1">
                     {(['Pass', 'Fail', 'N/A'] as InspectionAnswer[]).map(
                       (opt) => (
                         <label
                           key={opt}
-                          className="d-inline-flex align-items-center gap-1"
-                          style={{ fontSize: '13.5px', cursor: 'pointer' }}
+                          className="d-inline-flex align-items-center gap-2"
+                          style={{ fontSize: '13.5px', cursor: 'pointer', minHeight: '32px' }}
                         >
                           <input
                             type="radio"
@@ -345,12 +360,12 @@ export const ComplianceTemplatesPage: React.FC<
           onFilterChange={setQuickFilter}
           onDownloadCsv={handleExport}
           extraRight={
-            <div className="d-flex flex-wrap gap-2">
+            <>
               <select
-                className="form-select form-select-sm"
-                style={{ width: '170px' }}
+                className="form-select form-select-sm sl-filter-select"
                 value={filterProduct}
                 onChange={(e) => setFilterProduct(e.target.value)}
+                aria-label={tr(lang, 'product')}
               >
                 <option value="">
                   {tr(lang, 'product')}: {tr(lang, 'all')}
@@ -362,21 +377,23 @@ export const ComplianceTemplatesPage: React.FC<
                 ))}
               </select>
               <select
-                className="form-select form-select-sm"
-                style={{ width: '150px' }}
+                className="form-select form-select-sm sl-filter-select"
                 value={filterProductType}
                 onChange={(e) =>
                   setFilterProductType(e.target.value as '' | ProductType)
                 }
+                aria-label={tr(lang, 'productType')}
               >
                 <option value="">
                   {tr(lang, 'productType')}: {tr(lang, 'all')}
                 </option>
-                <option value="Seafood">{tr(lang, 'Seafood')}</option>
-                <option value="Dairy">{tr(lang, 'Dairy')}</option>
-                <option value="Confectionery">{tr(lang, 'Confectionery')}</option>
+                {productTypes.map((pt) => (
+                  <option key={pt} value={pt}>
+                    {tr(lang, pt)}
+                  </option>
+                ))}
               </select>
-            </div>
+            </>
           }
         />
 

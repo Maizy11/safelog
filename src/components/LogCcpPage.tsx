@@ -8,11 +8,13 @@ import {
   User,
 } from '../types';
 import {
-  CCP_RULES,
   canCreateProductionRecords,
   downloadCSV,
-  evaluateCcpReading,
+  evaluateCcpWithConfig,
+  findCcpCheckpointRule,
   formatDateTime,
+  getCcpCheckpoints,
+  getProductTypeOptions,
 } from '../utils/helpers';
 import { TableToolbar } from './TableToolbar';
 
@@ -38,10 +40,16 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
   const inProgressBatches = state.batches.filter(
     (b) => b.status === 'In Progress'
   );
+  const configuredCheckpoints = useMemo(
+    () => getCcpCheckpoints(state.factoryConfig),
+    [state.factoryConfig]
+  );
+  const productTypes = useMemo(() => getProductTypeOptions(state), [state]);
 
   const [batchId, setBatchId] = useState(inProgressBatches[0]?.id || '');
-  const [checkpoint, setCheckpoint] =
-    useState<CcpCheckpointKey>('pasteurization');
+  const [checkpoint, setCheckpoint] = useState<CcpCheckpointKey>(
+    () => configuredCheckpoints[0]?.key || 'cooking_core'
+  );
   const [measuredStr, setMeasuredStr] = useState('');
   const [formError, setFormError] = useState('');
   const [mobileTab, setMobileTab] = useState<'form' | 'list'>(
@@ -66,11 +74,16 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
   });
   const [quickFilter, setQuickFilter] = useState('');
 
-  const rule = CCP_RULES[checkpoint];
+  const activeCheckpointKey = configuredCheckpoints.some(
+    (c) => c.key === checkpoint
+  )
+    ? checkpoint
+    : configuredCheckpoints[0]?.key || checkpoint;
+  const rule = findCcpCheckpointRule(activeCheckpointKey, state.factoryConfig);
   const parsedVal = parseFloat(measuredStr);
   const hasValidNum = measuredStr.trim() !== '' && !Number.isNaN(parsedVal);
   const autoPassed = hasValidNum
-    ? evaluateCcpReading(checkpoint, parsedVal)
+    ? evaluateCcpWithConfig(activeCheckpointKey, parsedVal, state.factoryConfig)
     : null;
 
   const hasSearchFilter = Boolean(
@@ -120,7 +133,10 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
         return false;
       if (quickFilter.trim()) {
         const q = quickFilter.toLowerCase();
-        const cpName = tr(lang, `cp_${r.checkpoint}`).toLowerCase();
+        const cpName = findCcpCheckpointRule(
+          r.checkpoint,
+          state.factoryConfig
+        ).label.toLowerCase();
         const prodName = prod?.name.toLowerCase() || '';
         if (
           !r.id.toLowerCase().includes(q) &&
@@ -137,12 +153,12 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
     return hasSearchFilter ? matches : matches.slice(0, 50);
   }, [
     state.ccpReadings,
+    state.factoryConfig,
     appliedFilters,
     quickFilter,
     hasSearchFilter,
     batchMap,
     productMap,
-    lang,
   ]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -157,10 +173,14 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
       return;
     }
     const rounded = Number(parsedVal.toFixed(2));
-    const passed = evaluateCcpReading(checkpoint, rounded);
+    const passed = evaluateCcpWithConfig(
+      activeCheckpointKey,
+      rounded,
+      state.factoryConfig
+    );
     onAddCcpReading({
       batchId,
-      checkpoint,
+      checkpoint: activeCheckpointKey,
       measuredValue: rounded,
       passed,
     });
@@ -204,7 +224,7 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
         'Batch ID',
         'Product',
         'Checkpoint',
-        'Measured (°C)',
+        'Measured Value',
         'Limit',
         'Status',
         'Recorded By',
@@ -213,15 +233,15 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
       filteredReadings.map((r) => {
         const b = batchMap.get(r.batchId);
         const p = b ? productMap.get(b.productId) : undefined;
-        const cpRule = CCP_RULES[r.checkpoint];
+        const cpRule = findCcpCheckpointRule(r.checkpoint, state.factoryConfig);
         const sym = cpRule.direction === 'lte' ? '≤' : '≥';
         return [
           r.id,
           r.batchId,
           p?.name || '—',
-          tr(lang, `cp_${r.checkpoint}`),
-          r.measuredValue.toFixed(2),
-          `${sym} ${cpRule.limit} °C`,
+          cpRule.label,
+          `${r.measuredValue.toFixed(2)} ${cpRule.unit}`,
+          `${sym} ${cpRule.limit} ${cpRule.unit}`,
           r.passed ? tr(lang, 'pass') : tr(lang, 'fail'),
           r.recordedBy,
           formatDateTime(r.capturedAt || r.recordedAt),
@@ -275,7 +295,7 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
               </div>
             )}
             <div className="row g-3 align-items-end">
-              <div className="col-12 col-md-4">
+              <div className="col-12 col-md-6 col-xl-4">
                 <label className="form-label fw-medium" htmlFor="ccp-batch">
                   {tr(lang, 'batchLabel')}
                 </label>
@@ -299,33 +319,29 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
                 </select>
               </div>
 
-              <div className="col-12 col-md-3">
+              <div className="col-12 col-md-6 col-xl-3">
                 <label className="form-label fw-medium" htmlFor="ccp-checkpoint">
                   {tr(lang, 'checkpointLabel')}
                 </label>
                 <select
                   id="ccp-checkpoint"
                   className="form-select"
-                  value={checkpoint}
+                  value={activeCheckpointKey}
                   onChange={(e) =>
                     setCheckpoint(e.target.value as CcpCheckpointKey)
                   }
                 >
-                  <option value="pasteurization">
-                    {tr(lang, 'cp_pasteurization')}
-                  </option>
-                  <option value="cooking_core">
-                    {tr(lang, 'cp_cooking_core')}
-                  </option>
-                  <option value="chiller_storage">
-                    {tr(lang, 'cp_chiller_storage')}
-                  </option>
+                  {configuredCheckpoints.map((cp) => (
+                    <option key={cp.key} value={cp.key}>
+                      {cp.label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
-              <div className="col-12 col-sm-6 col-md-2">
+              <div className="col-12 col-sm-6 col-md-5 col-xl-2">
                 <label className="form-label fw-medium" htmlFor="ccp-value">
-                  {tr(lang, 'measuredValueLabel')}
+                  {tr(lang, 'measuredValueLabel').replace('°C', rule.unit)}
                 </label>
                 <input
                   id="ccp-value"
@@ -338,7 +354,7 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
                 />
               </div>
 
-              <div className="col-12 col-sm-6 col-md-3 d-flex align-items-center justify-content-between gap-2">
+              <div className="col-12 col-sm-6 col-md-7 col-xl-3 d-flex align-items-center justify-content-between gap-2">
                 <div>
                   <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
                     {tr(lang, 'autoResultLabel')}
@@ -355,7 +371,7 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
                     </span>
                   )}
                 </div>
-                <button type="submit" className="btn btn-primary">
+                <button type="submit" className="btn btn-primary px-4">
                   {tr(lang, 'save')}
                 </button>
               </div>
@@ -392,7 +408,7 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
         }`}
       >
         <form onSubmit={handleSearch} className="row g-2 align-items-end">
-          <div className="col-6 col-md-2">
+          <div className="col-6 col-md-4 col-xl-2">
             <label className="form-label small fw-medium mb-1">
               {tr(lang, 'fromDate')}
             </label>
@@ -403,7 +419,7 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
               onChange={(e) => setFromDate(e.target.value)}
             />
           </div>
-          <div className="col-6 col-md-2">
+          <div className="col-6 col-md-4 col-xl-2">
             <label className="form-label small fw-medium mb-1">
               {tr(lang, 'toDate')}
             </label>
@@ -414,7 +430,7 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
               onChange={(e) => setToDate(e.target.value)}
             />
           </div>
-          <div className="col-6 col-md-2">
+          <div className="col-6 col-md-4 col-xl-2">
             <label className="form-label small fw-medium mb-1">
               {tr(lang, 'batchLabel').split(' ')[0]}
             </label>
@@ -431,7 +447,7 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
               ))}
             </select>
           </div>
-          <div className="col-6 col-md-2">
+          <div className="col-6 col-md-4 col-xl-2">
             <label className="form-label small fw-medium mb-1">
               {tr(lang, 'checkpointLabel')}
             </label>
@@ -441,18 +457,14 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
               onChange={(e) => setFilterCheckpoint(e.target.value)}
             >
               <option value="">{tr(lang, 'all')}</option>
-              <option value="pasteurization">
-                {tr(lang, 'cp_pasteurization')}
-              </option>
-              <option value="cooking_core">
-                {tr(lang, 'cp_cooking_core')}
-              </option>
-              <option value="chiller_storage">
-                {tr(lang, 'cp_chiller_storage')}
-              </option>
+              {configuredCheckpoints.map((cp) => (
+                <option key={cp.key} value={cp.key}>
+                  {cp.label}
+                </option>
+              ))}
             </select>
           </div>
-          <div className="col-6 col-md-2">
+          <div className="col-6 col-md-4 col-xl-2">
             <label className="form-label small fw-medium mb-1">
               {tr(lang, 'product')}
             </label>
@@ -469,7 +481,7 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
               ))}
             </select>
           </div>
-          <div className="col-6 col-md-2">
+          <div className="col-6 col-md-4 col-xl-2">
             <label className="form-label small fw-medium mb-1">
               {tr(lang, 'productType')}
             </label>
@@ -481,9 +493,11 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
               }
             >
               <option value="">{tr(lang, 'all')}</option>
-              <option value="Seafood">{tr(lang, 'Seafood')}</option>
-              <option value="Dairy">{tr(lang, 'Dairy')}</option>
-              <option value="Confectionery">{tr(lang, 'Confectionery')}</option>
+              {productTypes.map((pt) => (
+                <option key={pt} value={pt}>
+                  {tr(lang, pt)}
+                </option>
+              ))}
             </select>
           </div>
           <div className="col-12 d-flex gap-2 mt-2">
@@ -565,17 +579,22 @@ export const LogCcpPage: React.FC<LogCcpPageProps> = ({
                   const prod = batch
                     ? productMap.get(batch.productId)
                     : undefined;
-                  const cpRule = CCP_RULES[r.checkpoint];
+                  const cpRule = findCcpCheckpointRule(
+                    r.checkpoint,
+                    state.factoryConfig
+                  );
                   const sym = cpRule.direction === 'lte' ? '≤' : '≥';
                   return (
                     <tr key={r.id}>
                       <td className="mono">{r.id}</td>
                       <td className="mono">{r.batchId}</td>
                       <td>{prod?.name || '—'}</td>
-                      <td>{tr(lang, `cp_${r.checkpoint}`)}</td>
-                      <td className="mono">{r.measuredValue.toFixed(2)} °C</td>
+                      <td>{cpRule.label}</td>
                       <td className="mono">
-                        {sym} {cpRule.limit} °C
+                        {r.measuredValue.toFixed(2)} {cpRule.unit}
+                      </td>
+                      <td className="mono">
+                        {sym} {cpRule.limit} {cpRule.unit}
                       </td>
                       <td>
                         <span

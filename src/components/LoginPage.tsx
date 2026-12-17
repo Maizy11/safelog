@@ -407,87 +407,97 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
       {/* Right 56% Clean Surface */}
       <div className="sl-login-right justify-content-start pt-3 pt-lg-4">
-        {/* Top-Right Header Row: Compact Brand (mobile) + "Login | Create Free Trial Account" Switcher + Language */}
+        {/* Top-Right Header Row: Compact Brand (mobile/tablet) + Theme + Language (single tidy row) */}
         <div
-          className="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100 mb-3"
+          className="d-flex align-items-center justify-content-between gap-2 w-100 mb-3"
           style={{ maxWidth: '520px' }}
         >
           <div className="d-flex d-lg-none align-items-center gap-2 min-w-0">
-            <SafeLogLogo size={32} />
-            <div className="fw-bold" style={{ fontSize: '14.5px' }}>
-              {tr(lang, 'appName')}
+            <SafeLogLogo size={34} />
+            <div className="min-w-0">
+              <div className="fw-bold" style={{ fontSize: '15px', lineHeight: 1.15 }}>
+                {tr(lang, 'appName')}
+              </div>
+              <div
+                className="d-none d-sm-block text-truncate"
+                style={{ fontSize: '11.5px', color: 'var(--muted)' }}
+              >
+                {tr(lang, 'pilotBadge')}
+              </div>
             </div>
           </div>
 
-          <div className="d-flex align-items-center gap-2 ms-auto flex-wrap justify-content-end">
-            <div
-              className="d-inline-flex p-1"
-              role="tablist"
-              aria-label="Login or Create Free Trial Account"
+          {/* Desktop-only inline segmented tabs in top bar */}
+          <div
+            className="d-none d-lg-inline-flex p-1"
+            role="tablist"
+            aria-label="Login or Create Free Trial Account"
+            style={{
+              backgroundColor: 'var(--tab-bg)',
+              borderRadius: '8px',
+            }}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={authMode === 'login' && !confirmedUser}
+              className="btn btn-sm border-0 text-nowrap"
               style={{
-                backgroundColor: 'var(--tab-bg)',
-                borderRadius: '8px',
+                padding: '5px 11px',
+                fontSize: '12.5px',
+                fontWeight: 600,
+                borderRadius: '6px',
+                backgroundColor:
+                  authMode === 'login' && !confirmedUser
+                    ? 'var(--panel)'
+                    : 'transparent',
+                color:
+                  authMode === 'login' && !confirmedUser
+                    ? 'var(--ink)'
+                    : 'var(--muted)',
+              }}
+              onClick={() => {
+                setConfirmedUser(null);
+                setAuthMode('login');
+                setSignupError('');
               }}
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={authMode === 'login' && !confirmedUser}
-                className="btn btn-sm border-0 text-nowrap"
-                style={{
-                  padding: '5px 10px',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  borderRadius: '6px',
-                  backgroundColor:
-                    authMode === 'login' && !confirmedUser
-                      ? 'var(--panel)'
-                      : 'transparent',
-                  color:
-                    authMode === 'login' && !confirmedUser
-                      ? 'var(--ink)'
-                      : 'var(--muted)',
-                }}
-                onClick={() => {
-                  setConfirmedUser(null);
-                  setAuthMode('login');
-                  setSignupError('');
-                }}
-              >
-                {tr(lang, 'authSignInTab')}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={authMode === 'signup' || Boolean(confirmedUser)}
-                className="btn btn-sm border-0 text-nowrap"
-                style={{
-                  padding: '5px 10px',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  borderRadius: '6px',
-                  backgroundColor:
-                    authMode === 'signup' || confirmedUser
-                      ? 'var(--blue)'
-                      : 'transparent',
-                  color:
-                    authMode === 'signup' || confirmedUser
-                      ? '#FFFFFF'
-                      : 'var(--ink)',
-                }}
-                onClick={() => {
-                  setConfirmedUser(null);
-                  setAuthMode('signup');
-                  setErrorMsg('');
-                }}
-              >
-                {tr(lang, 'authCreateAccountTab')}
-              </button>
-            </div>
+              {tr(lang, 'authSignInTab')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={authMode === 'signup' || Boolean(confirmedUser)}
+              className="btn btn-sm border-0 text-nowrap"
+              style={{
+                padding: '5px 11px',
+                fontSize: '12.5px',
+                fontWeight: 600,
+                borderRadius: '6px',
+                backgroundColor:
+                  authMode === 'signup' || confirmedUser
+                    ? 'var(--blue)'
+                    : 'transparent',
+                color:
+                  authMode === 'signup' || confirmedUser
+                    ? '#FFFFFF'
+                    : 'var(--ink)',
+              }}
+              onClick={() => {
+                setConfirmedUser(null);
+                setAuthMode('signup');
+                setErrorMsg('');
+              }}
+            >
+              {tr(lang, 'authCreateAccountTab')}
+            </button>
+          </div>
 
+          <div className="d-flex align-items-center gap-2 ms-auto flex-shrink-0">
             <button
               type="button"
               className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1"
+              style={{ minHeight: '34px' }}
               onClick={onToggleTheme}
               aria-label={
                 theme === 'dark' ? tr(lang, 'switchToLight') : tr(lang, 'switchToDark')
@@ -509,7 +519,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             <select
               aria-label={tr(lang, 'language')}
               className="form-select form-select-sm"
-              style={{ width: '116px' }}
+              style={{ width: '118px' }}
               value={lang}
               onChange={(e) => onChangeLang(e.target.value as Language)}
             >
@@ -518,6 +528,50 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               <option value="zh">中文</option>
             </select>
           </div>
+        </div>
+
+        {/* Mobile & Tablet Full-Width Segmented Switcher (no wrapping overlap) */}
+        <div
+          className="sl-auth-tabs d-grid d-lg-none w-100 mb-3"
+          style={{ maxWidth: '520px' }}
+          role="tablist"
+          aria-label="Login or Create Free Trial Account"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={authMode === 'login' && !confirmedUser}
+            className={`sl-auth-tab text-truncate ${
+              authMode === 'login' && !confirmedUser ? 'active' : ''
+            }`}
+            onClick={() => {
+              setConfirmedUser(null);
+              setAuthMode('login');
+              setSignupError('');
+            }}
+          >
+            {tr(lang, 'authSignInTab')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={authMode === 'signup' || Boolean(confirmedUser)}
+            className={`sl-auth-tab text-truncate ${
+              authMode === 'signup' || confirmedUser ? 'active' : ''
+            }`}
+            style={
+              authMode === 'signup' || confirmedUser
+                ? { backgroundColor: 'var(--blue)', color: '#FFFFFF' }
+                : undefined
+            }
+            onClick={() => {
+              setConfirmedUser(null);
+              setAuthMode('signup');
+              setErrorMsg('');
+            }}
+          >
+            {tr(lang, 'authCreateAccountTab')}
+          </button>
         </div>
 
         <div style={{ width: '100%', maxWidth: '520px' }} className="my-auto">
@@ -786,7 +840,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
                     <div>
                       <div className="fw-semibold" style={{ fontSize: '13.5px' }}>
-                        {tr(lang, 'tryDemoTitle')}
+                        {tr(lang, 'tryDemoTitle')}{' '}
+                        <span
+                          style={{
+                            color: 'var(--muted)',
+                            fontWeight: 400,
+                            fontSize: '12px',
+                          }}
+                        >
+                          · {tr(lang, 'demoFrozenBadge')}
+                        </span>
                       </div>
                       <div
                         className="d-none d-md-block"

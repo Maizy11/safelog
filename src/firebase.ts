@@ -23,6 +23,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+import { createGeneralDefaultConfig } from './factoryPresets';
 import { createBlankWorkspaceState } from './seed';
 import {
   AppState,
@@ -31,6 +32,7 @@ import {
   Batch,
   CcpReading,
   ComplianceRecord,
+  FactoryConfig,
   MaterialLot,
   NcrRecord,
   PlanTier,
@@ -343,8 +345,27 @@ export async function loadWorkspaceFromFirestore(
           base.qualityReadings.push(payload as unknown as QualityParameterReading);
           break;
         case 'gateTemplate': {
-          const tpl = payload as unknown as QualityGateTemplate;
-          customGateTemplates.set(tpl.productType, tpl);
+          if (id === 'FACTORY-CONFIG') {
+            const defaults = createGeneralDefaultConfig();
+            const incoming = payload as Partial<FactoryConfig>;
+            base.factoryConfig = {
+              ...defaults,
+              ...incoming,
+              checklists: {
+                ...defaults.checklists,
+                ...(incoming.checklists || {}),
+              },
+              supplierVerification: {
+                ...defaults.supplierVerification,
+                ...(incoming.supplierVerification || {}),
+              },
+            };
+          } else {
+            const tpl = payload as unknown as QualityGateTemplate;
+            if (tpl?.productType) {
+              customGateTemplates.set(tpl.productType, tpl);
+            }
+          }
           break;
         }
         case 'workspaceUser': {
@@ -368,9 +389,15 @@ export async function loadWorkspaceFromFirestore(
     base.users = [ownerUser, ...extraUsers];
 
     if (customGateTemplates.size > 0) {
-      base.gateTemplates = base.gateTemplates.map(
+      const mergedTemplates = base.gateTemplates.map(
         (tpl) => customGateTemplates.get(tpl.productType) || tpl
       );
+      customGateTemplates.forEach((tpl, pt) => {
+        if (!mergedTemplates.some((existing) => existing.productType === pt)) {
+          mergedTemplates.push(tpl);
+        }
+      });
+      base.gateTemplates = mergedTemplates;
     }
 
     return base;

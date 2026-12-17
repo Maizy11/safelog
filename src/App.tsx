@@ -5,6 +5,7 @@ import { AuditsPage, NcrPage } from './components/AuditsNcrPage';
 import { BatchesPage } from './components/BatchesPage';
 import { ComplianceTemplatesPage } from './components/ComplianceTemplatesPage';
 import { DashboardPage } from './components/DashboardPage';
+import { FactoryConfigPage } from './components/FactoryConfigPage';
 import { InventoryPage } from './components/InventoryPage';
 import { LogCcpPage } from './components/LogCcpPage';
 import { LoginPage } from './components/LoginPage';
@@ -32,6 +33,10 @@ import {
   updateWorkspaceOfflineFlag,
   WorkspaceRecordKind,
 } from './firebase';
+import {
+  buildDefaultGateTemplate,
+  createGeneralDefaultConfig,
+} from './factoryPresets';
 import { tr } from './i18n';
 import { createBlankWorkspaceState, createSeedState } from './seed';
 import {
@@ -47,6 +52,7 @@ import {
   CcpReading,
   ComplianceRecord,
   ComplianceStandard,
+  FactoryConfig,
   GateParameterTemplate,
   GateStageKey,
   InspectionAnswer,
@@ -73,6 +79,7 @@ import {
 import {
   canAccessPage,
   daysUntil,
+  findCcpCheckpointRule,
   generateBatchId,
   generateGenericId,
   generateLogId,
@@ -80,7 +87,7 @@ import {
   todayIsoDate,
 } from './utils/helpers';
 
-const STORAGE_SAMPLE_KEY = 'safelog_sample_state_v1';
+const STORAGE_SAMPLE_KEY = 'safelog_sample_state_v2';
 const STORAGE_LANG_KEY = 'safelog_lang_v1';
 const STORAGE_THEME_KEY = 'safelog_theme_v1';
 const STORAGE_REMEMBER_KEY = 'safelog_remember_v1';
@@ -88,12 +95,13 @@ const STORAGE_SESSION_KEY = 'safelog_session_v1';
 
 function loadSampleState(): AppState {
   try {
-    const raw =
-      localStorage.getItem(STORAGE_SAMPLE_KEY) ||
-      localStorage.getItem('safelog_state_v1');
+    const raw = localStorage.getItem(STORAGE_SAMPLE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as AppState;
       if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.batches)) {
+        if (!parsed.factoryConfig) {
+          parsed.factoryConfig = createSeedState().factoryConfig;
+        }
         return parsed;
       }
     }
@@ -341,6 +349,8 @@ export default function App() {
   // Alert count for Dashboard sidebar badge
   const alertCount = useMemo(() => {
     const today = todayIsoDate();
+    const warnDays =
+      state.factoryConfig?.supplierVerification?.expiryWarningDays ?? 30;
     const failedCcp = state.ccpReadings.filter((r) => !r.passed).length;
     const openNcrs = state.ncrs.filter((n) => n.status !== 'Resolved').length;
     const missingToday = state.batches.filter(
@@ -354,10 +364,16 @@ export default function App() {
     ).length;
     const expiringSuppliers = state.suppliers.filter((s) => {
       const d = daysUntil(s.expiryDate);
-      return s.status === 'Expired' || d <= 30;
+      return s.status === 'Expired' || d <= warnDays;
     }).length;
     return failedCcp + openNcrs + missingToday + expiringSuppliers;
-  }, [state.ccpReadings, state.ncrs, state.batches, state.suppliers]);
+  }, [
+    state.ccpReadings,
+    state.ncrs,
+    state.batches,
+    state.suppliers,
+    state.factoryConfig?.supplierVerification?.expiryWarningDays,
+  ]);
 
   // Sample / Demo Auth handlers
   const handleLoginSuccess = (user: User, remember: boolean) => {
@@ -655,13 +671,17 @@ export default function App() {
               capturedAt: item.capturedAt,
               syncedFromOffline: true,
             };
+            const cpRule = findCcpCheckpointRule(
+              p.checkpoint,
+              state.factoryConfig
+            );
             const trl = makeTrail(
               currentUser,
               'Log CCP Reading',
               'Sync',
               logId,
               'Offline Queue',
-              `${p.checkpoint}: ${p.measuredValue.toFixed(2)} °C (${
+              `${cpRule.label}: ${p.measuredValue.toFixed(2)} ${cpRule.unit} (${
                 p.passed ? 'Pass' : 'Fail'
               })`
             );
@@ -757,15 +777,19 @@ export default function App() {
       recordedBy: currentUser.name,
       recordedAt: nowIso,
     };
+    const cpRule = findCcpCheckpointRule(
+      payload.checkpoint,
+      state.factoryConfig
+    );
     const trl = makeTrail(
       currentUser,
       'Log CCP Reading',
       'Create',
       logId,
       '—',
-      `${payload.batchId} · ${payload.checkpoint}: ${payload.measuredValue.toFixed(
+      `${payload.batchId} · ${cpRule.label}: ${payload.measuredValue.toFixed(
         2
-      )} °C (${payload.passed ? 'Pass' : 'Fail'})`
+      )} ${cpRule.unit} (${payload.passed ? 'Pass' : 'Fail'})`
     );
 
     setActiveState((prev) => ({
@@ -873,9 +897,11 @@ export default function App() {
     if (!currentUser) return;
     const batId = generateBatchId();
     const product = state.products.find((p) => p.id === payload.productId);
-    const tpl = state.gateTemplates.find(
-      (t) => t.productType === (product?.type || 'Seafood')
-    );
+    const prodType =
+      product?.type || state.factoryConfig?.productTypes?.[0] || 'Packaged Food';
+    const tpl =
+      state.gateTemplates.find((t) => t.productType === prodType) ||
+      buildDefaultGateTemplate(prodType);
     const gates: BatchGateRecord[] = (tpl?.stages || []).map((st) => ({
       stageKey: st.stageKey,
       status: 'Pending',
@@ -1330,19 +1356,17 @@ export default function App() {
     param: GateParameterTemplate
   ) => {
     if (!currentUser) return;
-    const existingTpl = state.gateTemplates.find(
-      (tpl) => tpl.productType === productType
-    );
-    const updatedTpl: QualityGateTemplate | undefined = existingTpl
-      ? {
-          ...existingTpl,
-          stages: existingTpl.stages.map((st) =>
-            st.stageKey === stageKey
-              ? { ...st, parameters: [...st.parameters, param] }
-              : st
-          ),
-        }
-      : undefined;
+    const baseTpl =
+      state.gateTemplates.find((tpl) => tpl.productType === productType) ||
+      buildDefaultGateTemplate(productType);
+    const updatedTpl: QualityGateTemplate = {
+      ...baseTpl,
+      stages: baseTpl.stages.map((st) =>
+        st.stageKey === stageKey
+          ? { ...st, parameters: [...st.parameters, param] }
+          : st
+      ),
+    };
 
     const trl = makeTrail(
       currentUser,
@@ -1353,23 +1377,68 @@ export default function App() {
       `Added param: ${param.name}`
     );
 
-    setActiveState((prev) => ({
-      ...prev,
-      gateTemplates: prev.gateTemplates.map((tpl) =>
-        tpl.productType === productType && updatedTpl ? updatedTpl : tpl
-      ),
-      auditTrail: [trl, ...prev.auditTrail],
-    }));
-    if (updatedTpl) {
-      persistCloudRecord(
-        'gateTemplate',
-        `TPL-${productType}`,
-        updatedTpl,
-        'Active'
+    setActiveState((prev) => {
+      const exists = prev.gateTemplates.some(
+        (tpl) => tpl.productType === productType
       );
-    }
+      return {
+        ...prev,
+        gateTemplates: exists
+          ? prev.gateTemplates.map((tpl) =>
+              tpl.productType === productType ? updatedTpl : tpl
+            )
+          : [...prev.gateTemplates, updatedTpl],
+        auditTrail: [trl, ...prev.auditTrail],
+      };
+    });
+    persistCloudRecord(
+      'gateTemplate',
+      `TPL-${productType}`,
+      updatedTpl,
+      'Active'
+    );
     persistCloudRecord('auditTrail', trl.id, trl, 'Update');
     pushToast(`${param.name} added to ${productType}.`);
+  };
+
+  const handleSaveFactoryConfig = (nextConfig: FactoryConfig) => {
+    if (!currentUser) return;
+    const newlyAddedTemplates: QualityGateTemplate[] = [];
+    const existingTypes = new Set(
+      state.gateTemplates.map((t) => t.productType)
+    );
+    nextConfig.productTypes.forEach((pt) => {
+      const trimmed = pt.trim();
+      if (trimmed && !existingTypes.has(trimmed)) {
+        const newTpl = buildDefaultGateTemplate(trimmed);
+        newlyAddedTemplates.push(newTpl);
+        existingTypes.add(trimmed);
+        persistCloudRecord('gateTemplate', `TPL-${trimmed}`, newTpl, 'Active');
+      }
+    });
+
+    const trl = makeTrail(
+      currentUser,
+      'Factory Configuration',
+      'Update',
+      'FACTORY-CONFIG',
+      state.factoryConfig?.manufacturingCategory || '—',
+      `${nextConfig.manufacturingCategory} (${nextConfig.inventoryMethod}, ${nextConfig.ccpCheckpoints.length} CCPs)`
+    );
+
+    setActiveState((prev) => ({
+      ...prev,
+      factoryConfig: nextConfig,
+      gateTemplates:
+        newlyAddedTemplates.length > 0
+          ? [...prev.gateTemplates, ...newlyAddedTemplates]
+          : prev.gateTemplates,
+      auditTrail: [trl, ...prev.auditTrail],
+    }));
+
+    persistCloudRecord('gateTemplate', 'FACTORY-CONFIG', nextConfig, 'Active');
+    persistCloudRecord('auditTrail', trl.id, trl, 'Update');
+    pushToast(tr(lang, 'configSavedToast'));
   };
 
   const handleUpdateReorderLevel = (lotId: string, level: number) => {
@@ -1457,6 +1526,7 @@ export default function App() {
     'production-performance': 'navProductionPerformance',
     inventory: 'navInventory',
     products: 'navProducts',
+    'factory-config': 'navFactoryConfig',
     users: 'navUsers',
   };
 
@@ -1488,7 +1558,8 @@ export default function App() {
           <div className="d-flex align-items-center gap-2 min-w-0">
             <button
               type="button"
-              className="btn btn-outline-primary btn-sm d-lg-none"
+              className="btn btn-outline-primary btn-sm d-lg-none d-inline-flex align-items-center justify-content-center"
+              style={{ minWidth: '38px', minHeight: '36px' }}
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
             >
@@ -1499,13 +1570,13 @@ export default function App() {
               style={{ fontSize: '13.5px' }}
             >
               <span
-                className="d-none d-sm-inline"
-                style={{ color: 'var(--muted)' }}
+                className="d-none d-lg-inline text-truncate"
+                style={{ color: 'var(--muted)', maxWidth: '180px' }}
               >
                 {currentUser.factoryName || 'SafeLog'}
               </span>
               <span
-                className="d-none d-sm-inline"
+                className="d-none d-lg-inline"
                 style={{ color: 'var(--muted)' }}
                 aria-hidden="true"
               >
@@ -1521,7 +1592,7 @@ export default function App() {
           </div>
 
           <div
-            className="d-none d-md-flex align-items-center gap-2"
+            className="d-none d-xl-flex align-items-center gap-2"
             style={{ fontSize: '13px', color: 'var(--muted)' }}
           >
             <span className="fw-medium" style={{ color: 'var(--ink)' }}>
@@ -1547,7 +1618,10 @@ export default function App() {
 
           <div className="d-flex align-items-center gap-2 flex-shrink-0">
             {state.offlineQueue.length > 0 && (
-              <span className="sl-badge sl-badge-warning mono">
+              <span
+                className="sl-badge sl-badge-warning mono"
+                title={`${state.offlineQueue.length} ${tr(lang, 'waitingToSync')}`}
+              >
                 <i className="bi bi-cloud-arrow-up" />
                 {state.offlineQueue.length}
               </span>
@@ -1555,6 +1629,7 @@ export default function App() {
             <button
               type="button"
               className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1"
+              style={{ minHeight: '34px' }}
               onClick={handleToggleTheme}
               aria-label={
                 theme === 'dark' ? tr(lang, 'switchToLight') : tr(lang, 'switchToDark')
@@ -1572,25 +1647,58 @@ export default function App() {
                 {theme === 'dark' ? tr(lang, 'lightMode') : tr(lang, 'darkMode')}
               </span>
             </button>
-            <div className="form-check form-switch m-0 d-flex align-items-center gap-2">
-              <input
-                className="form-check-input m-0"
-                type="checkbox"
-                role="switch"
-                id="offlineModeSwitch"
-                checked={state.offlineMode}
-                onChange={(e) => handleToggleOfflineMode(e.target.checked)}
+            <button
+              type="button"
+              role="switch"
+              id="offlineModeSwitch"
+              aria-checked={state.offlineMode}
+              className={`sl-offline-btn ${state.offlineMode ? 'active' : ''}`}
+              onClick={() => handleToggleOfflineMode(!state.offlineMode)}
+              title={tr(lang, 'offlineModeTooltip')}
+            >
+              <i
+                className={`bi ${
+                  state.offlineMode ? 'bi-wifi-off' : 'bi-wifi'
+                }`}
               />
-              <label
-                className="form-check-label fw-medium d-none d-sm-inline"
-                htmlFor="offlineModeSwitch"
-                style={{ fontSize: '13.5px', cursor: 'pointer' }}
-              >
-                {tr(lang, 'offlineMode')}
-              </label>
-            </div>
+              <span className="d-sm-none">{tr(lang, 'offlineModeShort')}</span>
+              <span className="d-none d-sm-inline">{tr(lang, 'offlineMode')}</span>
+              <span className="sl-offline-state">
+                {state.offlineMode
+                  ? tr(lang, 'offlineStatusOn')
+                  : tr(lang, 'offlineStatusOff')}
+              </span>
+            </button>
           </div>
         </header>
+
+        {state.offlineMode && (
+          <div
+            className="sl-alert sl-alert-warning sl-no-print mb-3 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2"
+            role="status"
+          >
+            <div style={{ fontSize: '13.5px' }}>
+              <strong className="me-2">
+                <i className="bi bi-wifi-off me-1" />
+                {tr(lang, 'offlineBannerTitle')}
+              </strong>
+              <span>{tr(lang, 'offlineBannerDesc')}</span>
+              {state.offlineQueue.length > 0 && (
+                <span className="mono fw-semibold ms-2">
+                  ({state.offlineQueue.length} {tr(lang, 'waitingToSync')})
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline-primary btn-sm text-nowrap flex-shrink-0"
+              onClick={() => handleToggleOfflineMode(false)}
+            >
+              <i className="bi bi-cloud-check me-1" />
+              {tr(lang, 'offlineSyncNowBtn')}
+            </button>
+          </div>
+        )}
 
         {/* Active Page */}
         {safePage === 'dashboard' && (
@@ -1719,6 +1827,14 @@ export default function App() {
             user={currentUser}
             state={state}
             onAddProduct={handleAddProduct}
+          />
+        )}
+        {safePage === 'factory-config' && (
+          <FactoryConfigPage
+            lang={lang}
+            user={currentUser}
+            config={state.factoryConfig || createGeneralDefaultConfig()}
+            onSaveConfig={handleSaveFactoryConfig}
           />
         )}
         {safePage === 'users' && (

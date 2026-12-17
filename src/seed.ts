@@ -1,4 +1,9 @@
 import {
+  buildDefaultGateTemplate,
+  buildIndustryPreset,
+  createGeneralDefaultConfig,
+} from './factoryPresets';
+import {
   AppState,
   BatchGateRecord,
   CcpReading,
@@ -23,178 +28,179 @@ function offsetDateTime(daysFromToday: number, hour: number, min: number): strin
   return d.toISOString();
 }
 
+export const DEMO_FACTORY_NAME = 'Bayu Beku Frozen Foods Sdn Bhd (Demo)';
+
 export const DEFAULT_GATE_TEMPLATES: QualityGateTemplate[] = [
   {
-    productType: 'Seafood',
+    productType: 'Frozen Poultry',
     stages: [
       {
         stageKey: 'receiving',
         parameters: [
-          { id: 'sf_rec_temp', name: 'Raw Fish Core Temp', type: 'numeric', unit: '°C', min: 0, max: 4, target: 2 },
-          { id: 'sf_rec_halal', name: 'Halal Cert & Integrity Check', type: 'boolean' },
+          { id: 'fp_rec_temp', name: 'Raw Poultry Chiller / Frozen Temp', type: 'numeric', unit: '°C', min: -24, max: 4, target: -18 },
+          { id: 'fp_rec_halal', name: 'JAKIM Halal Slaughter Cert Check', type: 'boolean' },
         ],
       },
       {
         stageKey: 'preprocess',
         parameters: [
-          { id: 'sf_pre_ph', name: 'Brine Solution pH', type: 'numeric', unit: 'pH', min: 5.5, max: 6.8, target: 6.1 },
-          { id: 'sf_pre_clean', name: 'Evisceration & Wash Check', type: 'boolean' },
+          { id: 'fp_pre_temp', name: 'Marination & Batter Mix Temp', type: 'numeric', unit: '°C', min: 0, max: 8, target: 4 },
+          { id: 'fp_pre_clean', name: 'Halal Line Clearance & Sanitation', type: 'boolean' },
         ],
       },
       {
         stageKey: 'cooking',
         parameters: [
-          { id: 'sf_cook_temp', name: 'Retort / Cooking Core Temp', type: 'numeric', unit: '°C', min: 75, max: 121, target: 115 },
-          { id: 'sf_cook_time', name: 'Thermal Hold Duration', type: 'duration', unit: 'min', min: 25, max: 45, target: 35 },
+          { id: 'fp_cook_temp', name: 'Core Cooking / Par-Fry Temp', type: 'numeric', unit: '°C', min: 75, max: 98, target: 78 },
+          { id: 'fp_cook_time', name: 'Thermal Hold Duration', type: 'duration', unit: 'min', min: 4, max: 20, target: 8 },
         ],
       },
       {
         stageKey: 'cooling',
         parameters: [
-          { id: 'sf_cool_time', name: 'Chilling Within 45 Minutes', type: 'duration', unit: 'min', min: 10, max: 45, target: 30 },
-          { id: 'sf_cool_temp', name: 'Post-Cool Core Temp', type: 'numeric', unit: '°C', min: 0, max: 4, target: 2.5 },
+          { id: 'fp_cool_temp', name: 'IQF Blast Freezer Core Temp', type: 'numeric', unit: '°C', min: -40, max: -18, target: -22 },
+          { id: 'fp_cool_time', name: 'Blast Freeze Cycle Time', type: 'duration', unit: 'min', min: 15, max: 55, target: 35 },
         ],
       },
       {
         stageKey: 'packing',
         parameters: [
-          { id: 'sf_pack_wt', name: 'Net Weight', type: 'numeric', unit: 'g', min: 182, max: 190, target: 185 },
-          { id: 'sf_pack_seal', name: 'Can Double-Seam Integrity', type: 'boolean' },
+          { id: 'fp_pack_wt', name: 'Pack Net Weight', type: 'numeric', unit: 'g', min: 492, max: 515, target: 500 },
+          { id: 'fp_pack_seal', name: 'Heat Seal Integrity', type: 'boolean' },
         ],
       },
       {
         stageKey: 'metal',
         parameters: [
-          { id: 'sf_met_rej', name: 'Metal Detector Rejects', type: 'count', unit: 'pcs', min: 0, max: 1, target: 0 },
+          { id: 'fp_met_rej', name: 'Metal Detector Rejects', type: 'count', unit: 'pcs', min: 0, max: 1, target: 0 },
         ],
       },
       {
         stageKey: 'labelling',
         parameters: [
-          { id: 'sf_lbl_ok', name: 'Label Correctness & Batch Code', type: 'boolean' },
-          { id: 'sf_lbl_halal', name: 'Halal Logo Present', type: 'boolean' },
+          { id: 'fp_lbl_ok', name: 'Batch Code, Best-Before & Storage Info', type: 'boolean' },
+          { id: 'fp_lbl_halal', name: 'Halal Malaysia Logo Verified', type: 'boolean' },
         ],
       },
       {
         stageKey: 'release',
         parameters: [
-          { id: 'sf_rel_aw', name: 'Water Activity (aw)', type: 'numeric', unit: 'aw', min: 0.80, max: 0.96, target: 0.88 },
-          { id: 'sf_rel_qa', name: 'QA Final Release Sign-off', type: 'boolean' },
+          { id: 'fp_rel_temp', name: 'Cold Room Staging Temp', type: 'numeric', unit: '°C', min: -25, max: -18, target: -20 },
+          { id: 'fp_rel_qa', name: 'QA Final Cold-Chain Release', type: 'boolean' },
         ],
       },
     ],
   },
   {
-    productType: 'Dairy',
+    productType: 'Frozen Pastry',
     stages: [
       {
         stageKey: 'receiving',
         parameters: [
-          { id: 'da_rec_temp', name: 'Raw Milk Tanker Temp', type: 'numeric', unit: '°C', min: 1, max: 4, target: 2.5 },
-          { id: 'da_rec_halal', name: 'Halal Cert & Integrity Check', type: 'boolean' },
+          { id: 'fps_rec_temp', name: 'Chilled Filling / Butter Temp', type: 'numeric', unit: '°C', min: 0, max: 5, target: 3 },
+          { id: 'fps_rec_halal', name: 'Halal Shortening & Flour Cert', type: 'boolean' },
         ],
       },
       {
         stageKey: 'preprocess',
         parameters: [
-          { id: 'da_pre_ph', name: 'Milk Acidity (pH)', type: 'numeric', unit: 'pH', min: 6.5, max: 6.8, target: 6.65 },
+          { id: 'fps_pre_clean', name: 'Dough Sheeter & Filling Line Check', type: 'boolean' },
         ],
       },
       {
         stageKey: 'cooking',
         parameters: [
-          { id: 'da_cook_temp', name: 'Pasteurization Temperature', type: 'numeric', unit: '°C', min: 72, max: 78, target: 75 },
+          { id: 'fps_cook_temp', name: 'Filling Precook Core Temp', type: 'numeric', unit: '°C', min: 75, max: 100, target: 82 },
         ],
       },
       {
         stageKey: 'cooling',
         parameters: [
-          { id: 'da_cool_time', name: 'Chilling Within 45 Minutes', type: 'duration', unit: 'min', min: 5, max: 45, target: 25 },
-          { id: 'da_cool_temp', name: 'Chiller Storage Temp', type: 'numeric', unit: '°C', min: 0, max: 4, target: 2 },
+          { id: 'fps_cool_temp', name: 'IQF Spiral Freezer Core Temp', type: 'numeric', unit: '°C', min: -38, max: -18, target: -21 },
+          { id: 'fps_cool_time', name: 'Freezing Cycle Duration', type: 'duration', unit: 'min', min: 15, max: 50, target: 30 },
         ],
       },
       {
         stageKey: 'packing',
         parameters: [
-          { id: 'da_pack_wt', name: 'Net Volume / Weight', type: 'numeric', unit: 'g', min: 995, max: 1010, target: 1000 },
-          { id: 'da_pack_seal', name: 'Aseptic Seal Integrity', type: 'boolean' },
+          { id: 'fps_pack_wt', name: 'Tray Net Weight', type: 'numeric', unit: 'g', min: 395, max: 415, target: 400 },
+          { id: 'fps_pack_seal', name: 'Pouch Seal Integrity', type: 'boolean' },
         ],
       },
       {
         stageKey: 'metal',
         parameters: [
-          { id: 'da_met_rej', name: 'Metal Detector Rejects', type: 'count', unit: 'pcs', min: 0, max: 1, target: 0 },
+          { id: 'fps_met_rej', name: 'Metal Detector Rejects', type: 'count', unit: 'pcs', min: 0, max: 1, target: 0 },
         ],
       },
       {
         stageKey: 'labelling',
         parameters: [
-          { id: 'da_lbl_ok', name: 'Label Correctness & Expiry', type: 'boolean' },
-          { id: 'da_lbl_halal', name: 'Halal Logo Present', type: 'boolean' },
+          { id: 'fps_lbl_ok', name: 'Allergen & Batch Label Check', type: 'boolean' },
+          { id: 'fps_lbl_halal', name: 'Halal Malaysia Logo Verified', type: 'boolean' },
         ],
       },
       {
         stageKey: 'release',
         parameters: [
-          { id: 'da_rel_qa', name: 'QA Final Release Sign-off', type: 'boolean' },
+          { id: 'fps_rel_qa', name: 'QA Final Cold-Chain Release', type: 'boolean' },
         ],
       },
     ],
   },
   {
-    productType: 'Confectionery',
+    productType: 'Frozen Meat',
     stages: [
       {
         stageKey: 'receiving',
         parameters: [
-          { id: 'cf_rec_brix', name: 'Fruit Puree Brix', type: 'numeric', unit: '°Bx', min: 10, max: 16, target: 13 },
-          { id: 'cf_rec_halal', name: 'Halal Cert & Integrity Check', type: 'boolean' },
+          { id: 'fm_rec_temp', name: 'Frozen Beef Block Temp', type: 'numeric', unit: '°C', min: -25, max: -18, target: -19 },
+          { id: 'fm_rec_halal', name: 'JAKIM Halal & Vet Cert Verified', type: 'boolean' },
         ],
       },
       {
         stageKey: 'preprocess',
         parameters: [
-          { id: 'cf_pre_ph', name: 'Mix pH', type: 'numeric', unit: 'pH', min: 3.0, max: 3.6, target: 3.3 },
+          { id: 'fm_pre_temp', name: 'Mincing & Mixing Room Temp', type: 'numeric', unit: '°C', min: 0, max: 10, target: 6 },
         ],
       },
       {
         stageKey: 'cooking',
         parameters: [
-          { id: 'cf_cook_temp', name: 'Cooking Core Temperature', type: 'numeric', unit: '°C', min: 75, max: 106, target: 88 },
-          { id: 'cf_cook_brix', name: 'Final Jam Brix', type: 'numeric', unit: '°Bx', min: 64, max: 68, target: 66 },
+          { id: 'fm_cook_temp', name: 'Pre-Sear / Core Lethality Check', type: 'numeric', unit: '°C', min: 75, max: 95, target: 77 },
         ],
       },
       {
         stageKey: 'cooling',
         parameters: [
-          { id: 'cf_cool_time', name: 'Cooling Within 45 Minutes', type: 'duration', unit: 'min', min: 15, max: 45, target: 32 },
+          { id: 'fm_cool_temp', name: 'Blast Freezer Core Temp', type: 'numeric', unit: '°C', min: -40, max: -18, target: -23 },
+          { id: 'fm_cool_time', name: 'Blast Freeze Duration', type: 'duration', unit: 'min', min: 15, max: 45, target: 28 },
         ],
       },
       {
         stageKey: 'packing',
         parameters: [
-          { id: 'cf_pack_wt', name: 'Jar Net Weight', type: 'numeric', unit: 'g', min: 345, max: 358, target: 350 },
-          { id: 'cf_pack_seal', name: 'Vacuum Cap Seal Integrity', type: 'boolean' },
+          { id: 'fm_pack_wt', name: 'Pack Net Weight', type: 'numeric', unit: 'g', min: 592, max: 615, target: 600 },
+          { id: 'fm_pack_seal', name: 'Vacuum Pack Seal Integrity', type: 'boolean' },
         ],
       },
       {
         stageKey: 'metal',
         parameters: [
-          { id: 'cf_met_rej', name: 'Metal Detector Rejects', type: 'count', unit: 'pcs', min: 0, max: 1, target: 0 },
+          { id: 'fm_met_rej', name: 'Metal Detector Rejects', type: 'count', unit: 'pcs', min: 0, max: 1, target: 0 },
         ],
       },
       {
         stageKey: 'labelling',
         parameters: [
-          { id: 'cf_lbl_ok', name: 'Label Correctness', type: 'boolean' },
-          { id: 'cf_lbl_halal', name: 'Halal Logo Present', type: 'boolean' },
+          { id: 'fm_lbl_ok', name: 'Label & Slaughter Lot Traceability', type: 'boolean' },
+          { id: 'fm_lbl_halal', name: 'Halal Malaysia Logo Verified', type: 'boolean' },
         ],
       },
       {
         stageKey: 'release',
         parameters: [
-          { id: 'cf_rel_aw', name: 'Water Activity (aw)', type: 'numeric', unit: 'aw', min: 0.72, max: 0.84, target: 0.78 },
-          { id: 'cf_rel_qa', name: 'QA Final Release Sign-off', type: 'boolean' },
+          { id: 'fm_rel_qa', name: 'QA Final Cold-Chain Release', type: 'boolean' },
         ],
       },
     ],
@@ -202,11 +208,13 @@ export const DEFAULT_GATE_TEMPLATES: QualityGateTemplate[] = [
 ];
 
 function buildInitialGates(
-  productType: 'Seafood' | 'Dairy' | 'Confectionery',
+  productType: string,
   completedCount: number,
   options?: { deviationAt?: GateStageKey; nonFirstPassAt?: GateStageKey }
 ): BatchGateRecord[] {
-  const tpl = DEFAULT_GATE_TEMPLATES.find((t) => t.productType === productType)!;
+  const tpl =
+    DEFAULT_GATE_TEMPLATES.find((t) => t.productType === productType) ||
+    buildDefaultGateTemplate(productType);
   return tpl.stages.map((st, idx) => {
     const isCompleted = idx < completedCount;
     const isDev = options?.deviationAt === st.stageKey;
@@ -215,7 +223,9 @@ function buildInitialGates(
       stageKey: st.stageKey,
       status: isCompleted ? (isDev ? 'Deviation' : 'Passed') : 'Pending',
       firstPass: isCompleted ? !isDev && !isRework : true,
-      deviationNote: isDev ? 'Minor thermal hold adjustment logged by QA.' : undefined,
+      deviationNote: isDev
+        ? 'Minor blast freezer defrost hold logged and re-verified by QA.'
+        : undefined,
       completedAt: isCompleted ? offsetDateTime(-3, 8 + idx, 15) : undefined,
       completedBy: isCompleted ? 'Siti Aishah Rahman' : undefined,
       durationFromPrevMinutes: isCompleted && idx > 0 ? 32 + idx * 4 : undefined,
@@ -242,13 +252,13 @@ export function createSeedState(): AppState {
   const bat3 = 'BAT7F02D49A115E';
   const bat4 = 'BAT2E61C93B047D';
 
-  const prod1 = 'PRD-SEAFOOD-01';
-  const prod2 = 'PRD-DAIRY-02';
-  const prod3 = 'PRD-CONF-03';
+  const prod1 = 'PRD-FRZ-NUG-01';
+  const prod2 = 'PRD-FRZ-KRP-02';
+  const prod3 = 'PRD-FRZ-BRG-03';
 
-  const sup1 = 'SUP-MAJU-01';
-  const sup2 = 'SUP-FRESH-02';
-  const sup3 = 'SUP-CAHAYA-03';
+  const sup1 = 'SUP-TERNAK-01';
+  const sup2 = 'SUP-TEPUNG-02';
+  const sup3 = 'SUP-REMPAH-03';
 
   const mat1 = 'MAT8A12F04C9B';
   const mat2 = 'MAT3D71E92A05';
@@ -261,7 +271,7 @@ export function createSeedState(): AppState {
       id: 'LOG1A001B2C3D4E',
       batchId: bat1,
       checkpoint: 'cooking_core',
-      measuredValue: 79.4,
+      measuredValue: 78.6,
       passed: true,
       recordedBy: 'Ahmad Faizal Ismail',
       recordedAt: offsetDateTime(-13, 9, 15),
@@ -269,26 +279,26 @@ export function createSeedState(): AppState {
     {
       id: 'LOG1A002B2C3D4E',
       batchId: bat1,
-      checkpoint: 'chiller_storage',
-      measuredValue: 2.3,
+      checkpoint: 'blast_freezing',
+      measuredValue: -23.4,
       passed: true,
       recordedBy: 'Ahmad Faizal Ismail',
-      recordedAt: offsetDateTime(-13, 11, 40),
+      recordedAt: offsetDateTime(-13, 10, 40),
     },
     {
       id: 'LOG1A003B2C3D4E',
       batchId: bat1,
-      checkpoint: 'cooking_core',
-      measuredValue: 77.8,
+      checkpoint: 'cold_room_storage',
+      measuredValue: -19.8,
       passed: true,
       recordedBy: 'Siti Aishah Rahman',
-      recordedAt: offsetDateTime(-12, 10, 5),
+      recordedAt: offsetDateTime(-12, 14, 5),
     },
     {
       id: 'LOG1A004B2C3D4E',
       batchId: bat1,
-      checkpoint: 'chiller_storage',
-      measuredValue: 1.9,
+      checkpoint: 'cold_room_storage',
+      measuredValue: -20.5,
       passed: true,
       recordedBy: 'Ahmad Faizal Ismail',
       recordedAt: offsetDateTime(-11, 14, 20),
@@ -297,7 +307,7 @@ export function createSeedState(): AppState {
       id: 'LOG1A005B2C3D4E',
       batchId: bat4,
       checkpoint: 'cooking_core',
-      measuredValue: 73.2,
+      measuredValue: 72.1,
       passed: false,
       recordedBy: 'Ahmad Faizal Ismail',
       recordedAt: offsetDateTime(-10, 8, 50),
@@ -306,7 +316,7 @@ export function createSeedState(): AppState {
       id: 'LOG1A006B2C3D4E',
       batchId: bat4,
       checkpoint: 'cooking_core',
-      measuredValue: 78.6,
+      measuredValue: 77.9,
       passed: true,
       recordedBy: 'Siti Aishah Rahman',
       recordedAt: offsetDateTime(-10, 9, 30),
@@ -314,8 +324,8 @@ export function createSeedState(): AppState {
     {
       id: 'LOG1A007B2C3D4E',
       batchId: bat4,
-      checkpoint: 'chiller_storage',
-      measuredValue: 4.8,
+      checkpoint: 'cold_room_storage',
+      measuredValue: -14.2,
       passed: false,
       recordedBy: 'Ahmad Faizal Ismail',
       recordedAt: offsetDateTime(-9, 15, 10),
@@ -323,8 +333,8 @@ export function createSeedState(): AppState {
     {
       id: 'LOG1A008B2C3D4E',
       batchId: bat2,
-      checkpoint: 'pasteurization',
-      measuredValue: 75.4,
+      checkpoint: 'cooking_core',
+      measuredValue: 81.4,
       passed: true,
       recordedBy: 'Ahmad Faizal Ismail',
       recordedAt: offsetDateTime(-7, 8, 15),
@@ -332,8 +342,8 @@ export function createSeedState(): AppState {
     {
       id: 'LOG1A009B2C3D4E',
       batchId: bat2,
-      checkpoint: 'chiller_storage',
-      measuredValue: 2.1,
+      checkpoint: 'blast_freezing',
+      measuredValue: -21.8,
       passed: true,
       recordedBy: 'Ahmad Faizal Ismail',
       recordedAt: offsetDateTime(-6, 10, 30),
@@ -341,8 +351,8 @@ export function createSeedState(): AppState {
     {
       id: 'LOG1A010B2C3D4E',
       batchId: bat2,
-      checkpoint: 'pasteurization',
-      measuredValue: 74.9,
+      checkpoint: 'cooking_core',
+      measuredValue: 79.2,
       passed: true,
       recordedBy: 'Siti Aishah Rahman',
       recordedAt: offsetDateTime(-5, 9, 45),
@@ -350,8 +360,8 @@ export function createSeedState(): AppState {
     {
       id: 'LOG1A011B2C3D4E',
       batchId: bat2,
-      checkpoint: 'pasteurization',
-      measuredValue: 70.6,
+      checkpoint: 'blast_freezing',
+      measuredValue: -15.4,
       passed: false,
       recordedBy: 'Ahmad Faizal Ismail',
       recordedAt: offsetDateTime(-4, 11, 20),
@@ -359,8 +369,8 @@ export function createSeedState(): AppState {
     {
       id: 'LOG1A012B2C3D4E',
       batchId: bat2,
-      checkpoint: 'pasteurization',
-      measuredValue: 75.8,
+      checkpoint: 'blast_freezing',
+      measuredValue: -24.6,
       passed: true,
       recordedBy: 'Siti Aishah Rahman',
       recordedAt: offsetDateTime(-4, 11, 55),
@@ -368,8 +378,8 @@ export function createSeedState(): AppState {
     {
       id: 'LOG1A013B2C3D4E',
       batchId: bat2,
-      checkpoint: 'chiller_storage',
-      measuredValue: 2.4,
+      checkpoint: 'cold_room_storage',
+      measuredValue: -19.6,
       passed: true,
       recordedBy: 'Ahmad Faizal Ismail',
       recordedAt: offsetDateTime(-3, 13, 15),
@@ -378,7 +388,7 @@ export function createSeedState(): AppState {
       id: 'LOG1A014B2C3D4E',
       batchId: bat3,
       checkpoint: 'cooking_core',
-      measuredValue: 79.1,
+      measuredValue: 77.4,
       passed: true,
       recordedBy: 'Ahmad Faizal Ismail',
       recordedAt: offsetDateTime(-2, 9, 0),
@@ -386,8 +396,8 @@ export function createSeedState(): AppState {
     {
       id: 'LOG1A015B2C3D4E',
       batchId: bat3,
-      checkpoint: 'chiller_storage',
-      measuredValue: 2.8,
+      checkpoint: 'cold_room_storage',
+      measuredValue: -20.1,
       passed: true,
       recordedBy: 'Siti Aishah Rahman',
       recordedAt: offsetDateTime(-2, 16, 10),
@@ -395,8 +405,8 @@ export function createSeedState(): AppState {
     {
       id: 'LOG1A016B2C3D4E',
       batchId: bat2,
-      checkpoint: 'pasteurization',
-      measuredValue: 75.2,
+      checkpoint: 'cooking_core',
+      measuredValue: 80.3,
       passed: true,
       recordedBy: 'Ahmad Faizal Ismail',
       recordedAt: offsetDateTime(-1, 10, 0),
@@ -404,8 +414,8 @@ export function createSeedState(): AppState {
     {
       id: 'LOG1A017B2C3D4E',
       batchId: bat2,
-      checkpoint: 'chiller_storage',
-      measuredValue: 2.0,
+      checkpoint: 'cold_room_storage',
+      measuredValue: -20.4,
       passed: true,
       recordedBy: 'Ahmad Faizal Ismail',
       recordedAt: offsetDateTime(-1, 14, 45),
@@ -413,61 +423,61 @@ export function createSeedState(): AppState {
     {
       id: 'LOG1A018B2C3D4E',
       batchId: bat2,
-      checkpoint: 'pasteurization',
-      measuredValue: 75.6,
+      checkpoint: 'blast_freezing',
+      measuredValue: -22.9,
       passed: true,
       recordedBy: 'Ahmad Faizal Ismail',
       recordedAt: offsetDateTime(0, 8, 30),
     },
   ];
 
-  // Quality parameter readings across products for Quality Trends & Six Sigma Process Capability
+  // Quality parameter readings across frozen products for Quality Trends & Six Sigma Process Capability
   const qualityReadings: QualityParameterReading[] = [
-    // UHT Full Cream Milk - Pasteurization Temp (°C) (target 75, min 72, max 78) — 14 points
-    ...[75.1, 74.8, 75.3, 75.0, 75.4, 75.2, 75.6, 75.5, 75.7, 75.3, 75.4, 70.6, 75.8, 75.2].map(
+    // Frozen Chicken Nuggets (IQF) - Core Cooking Temp (°C) (target 78, min 75, max 85) — 14 points
+    ...[78.1, 77.8, 78.4, 78.0, 78.6, 77.9, 78.2, 78.5, 78.7, 78.3, 78.1, 72.1, 78.9, 78.2].map(
       (val, i) => ({
-        id: `QR-DAIRY-${i + 1}`,
-        productId: prod2,
-        batchId: bat2,
-        parameter: 'Pasteurization Temp (°C)',
+        id: `QR-NUG-${i + 1}`,
+        productId: prod1,
+        batchId: bat1,
+        parameter: 'Core Cooking Temp (°C)',
         unit: '°C',
         value: val,
-        target: 75,
-        minLimit: 72,
-        maxLimit: 78,
-        passed: val >= 72 && val <= 78,
+        target: 78,
+        minLimit: 75,
+        maxLimit: 85,
+        passed: val >= 75 && val <= 85,
         recordedAt: offsetDateTime(-13 + i, 9, 0),
       })
     ),
-    // Canned Tuna in Brine - Net Weight (g) (target 185, min 182, max 190) — 12 points
-    ...[185.2, 184.9, 185.6, 185.4, 185.8, 186.1, 185.3, 185.5, 184.7, 185.0, 181.2, 185.1].map(
+    // Frozen Curry Puff (Karipap Pusing) - Net Weight (g) (target 400, min 395, max 415) — 12 points
+    ...[401.2, 400.4, 402.1, 399.8, 401.5, 403.0, 400.7, 401.1, 399.5, 400.2, 392.4, 400.8].map(
       (val, i) => ({
-        id: `QR-TUNA-${i + 1}`,
-        productId: prod1,
-        batchId: bat1,
+        id: `QR-KRP-${i + 1}`,
+        productId: prod2,
+        batchId: bat2,
         parameter: 'Net Weight (g)',
         unit: 'g',
         value: val,
-        target: 185,
-        minLimit: 182,
-        maxLimit: 190,
-        passed: val >= 182 && val <= 190,
+        target: 400,
+        minLimit: 395,
+        maxLimit: 415,
+        passed: val >= 395 && val <= 415,
         recordedAt: offsetDateTime(-11 + i, 10, 30),
       })
     ),
-    // Strawberry Fruit Jam - Brix (°Bx) (target 66, min 64, max 68) — 12 points
-    ...[66.1, 65.8, 66.3, 66.0, 65.9, 66.2, 66.4, 66.5, 66.6, 66.4, 63.4, 66.1].map(
+    // Frozen Beef Burger Patty - Blast Freezer Temp (°C) (target -22, min -38, max -18) — 12 points
+    ...[-22.4, -21.9, -23.1, -22.0, -22.8, -23.4, -21.6, -22.5, -23.0, -22.1, -15.4, -22.7].map(
       (val, i) => ({
-        id: `QR-JAM-${i + 1}`,
+        id: `QR-BRG-${i + 1}`,
         productId: prod3,
         batchId: bat3,
-        parameter: 'Final Brix (°Bx)',
-        unit: '°Bx',
+        parameter: 'Blast Freezer Temp (°C)',
+        unit: '°C',
         value: val,
-        target: 66,
-        minLimit: 64,
-        maxLimit: 68,
-        passed: val >= 64 && val <= 68,
+        target: -22,
+        minLimit: -38,
+        maxLimit: -18,
+        passed: val >= -38 && val <= -18,
         recordedAt: offsetDateTime(-11 + i, 11, 15),
       })
     ),
@@ -483,6 +493,7 @@ export function createSeedState(): AppState {
         role: 'Admin',
         status: 'Active',
         failedAttempts: 0,
+        factoryName: DEMO_FACTORY_NAME,
       },
       {
         id: 'USR-QA-02',
@@ -493,6 +504,7 @@ export function createSeedState(): AppState {
         status: 'Active',
         failedAttempts: 0,
         isDemo: true,
+        factoryName: DEMO_FACTORY_NAME,
       },
       {
         id: 'USR-PROD-03',
@@ -503,6 +515,7 @@ export function createSeedState(): AppState {
         status: 'Active',
         failedAttempts: 0,
         isDemo: true,
+        factoryName: DEMO_FACTORY_NAME,
       },
       {
         id: 'USR-AUDIT-04',
@@ -513,6 +526,7 @@ export function createSeedState(): AppState {
         status: 'Active',
         failedAttempts: 0,
         isDemo: true,
+        factoryName: DEMO_FACTORY_NAME,
       },
       {
         id: 'USR-LAUD-05',
@@ -522,6 +536,7 @@ export function createSeedState(): AppState {
         role: 'Lead Auditor',
         status: 'Active',
         failedAttempts: 0,
+        factoryName: DEMO_FACTORY_NAME,
       },
       {
         id: 'USR-MGMT-06',
@@ -531,6 +546,7 @@ export function createSeedState(): AppState {
         role: 'Top Management',
         status: 'Active',
         failedAttempts: 0,
+        factoryName: DEMO_FACTORY_NAME,
       },
       {
         id: 'USR-LOCKED-07',
@@ -540,32 +556,33 @@ export function createSeedState(): AppState {
         role: 'Production Staff',
         status: 'Locked',
         failedAttempts: 5,
+        factoryName: DEMO_FACTORY_NAME,
       },
     ],
     products: [
       {
         id: prod1,
-        name: 'Canned Tuna in Brine',
-        type: 'Seafood',
-        shelfLifeMonths: 24,
+        name: 'Frozen Chicken Nuggets (IQF 500g)',
+        type: 'Frozen Poultry',
+        shelfLifeMonths: 12,
       },
       {
         id: prod2,
-        name: 'UHT Full Cream Milk',
-        type: 'Dairy',
+        name: 'Frozen Curry Puff / Karipap Pusing (400g)',
+        type: 'Frozen Pastry',
         shelfLifeMonths: 9,
       },
       {
         id: prod3,
-        name: 'Strawberry Fruit Jam',
-        type: 'Confectionery',
+        name: 'Frozen Marinated Beef Burger Patty (600g)',
+        type: 'Frozen Meat',
         shelfLifeMonths: 12,
       },
     ],
     suppliers: [
       {
         id: sup1,
-        company: 'Maju Food Ingredients Sdn Bhd',
+        company: 'Ternak Halal Poultry & Meat Sdn Bhd',
         contactPerson: 'Encik Azlan Yusof',
         certificateRef: 'DEMO-HALAL-MYS-2024-0812',
         status: 'Active',
@@ -573,7 +590,7 @@ export function createSeedState(): AppState {
       },
       {
         id: sup2,
-        company: 'FreshFarms Supply Co',
+        company: 'Desa Tepung & Shortening Supply Co',
         contactPerson: 'Ms. Tan Mei Ling',
         certificateRef: 'DEMO-HALAL-MYS-2025-1140',
         status: 'Active',
@@ -581,7 +598,7 @@ export function createSeedState(): AppState {
       },
       {
         id: sup3,
-        company: 'Cahaya Agro Resource',
+        company: 'Cahaya Rempah & Marinade Resource',
         contactPerson: 'Puan Zaiton Bakar',
         certificateRef: 'DEMO-HALAL-MYS-2023-0499',
         status: 'Expired',
@@ -591,13 +608,13 @@ export function createSeedState(): AppState {
     materialLots: [
       {
         id: mat1,
-        lotNumber: 'LOT-TUN-2601',
+        lotNumber: 'LOT-AYM-2601',
         supplierId: sup1,
-        materialName: 'Yellowfin Tuna Loins (Frozen)',
+        materialName: 'Deboned Halal Chicken Breast (Frozen)',
         deliveryDate: offsetDate(-12),
         expiryDate: offsetDate(120),
-        receivedQty: 500,
-        usedQty: 320,
+        receivedQty: 600,
+        usedQty: 380,
         unit: 'kg',
         reorderLevel: 150,
         inspection: {
@@ -612,15 +629,15 @@ export function createSeedState(): AppState {
       },
       {
         id: mat2,
-        lotNumber: 'LOT-MLK-8814',
+        lotNumber: 'LOT-TPG-8814',
         supplierId: sup2,
-        materialName: 'Fresh Raw Cow Milk (Chilled)',
+        materialName: 'Pastry Flour & Halal Butter Margin Mix',
         deliveryDate: offsetDate(-5),
-        expiryDate: offsetDate(9),
-        receivedQty: 800,
-        usedQty: 690,
-        unit: 'L',
-        reorderLevel: 200,
+        expiryDate: offsetDate(14),
+        receivedQty: 450,
+        usedQty: 360,
+        unit: 'kg',
+        reorderLevel: 120,
         inspection: {
           packagingClean: 'Pass',
           labelNotExpired: 'Pass',
@@ -633,13 +650,13 @@ export function createSeedState(): AppState {
       },
       {
         id: mat3,
-        lotNumber: 'LOT-STR-4402',
+        lotNumber: 'LOT-DGG-4402',
         supplierId: sup1,
-        materialName: 'Cameron Strawberry Puree',
+        materialName: 'Halal Boneless Beef Chuck (Frozen)',
         deliveryDate: offsetDate(-3),
-        expiryDate: offsetDate(75),
-        receivedQty: 300,
-        usedQty: 110,
+        expiryDate: offsetDate(95),
+        receivedQty: 400,
+        usedQty: 160,
         unit: 'kg',
         reorderLevel: 100,
         inspection: {
@@ -654,15 +671,15 @@ export function createSeedState(): AppState {
       },
       {
         id: mat4,
-        lotNumber: 'LOT-SUG-1190',
-        supplierId: sup1,
-        materialName: 'Refined Cane Sugar',
+        lotNumber: 'LOT-BCR-1190',
+        supplierId: sup2,
+        materialName: 'Golden Batter & Breadcrumb Coating',
         deliveryDate: offsetDate(-10),
-        expiryDate: offsetDate(240),
-        receivedQty: 400,
-        usedQty: 140,
+        expiryDate: offsetDate(210),
+        receivedQty: 350,
+        usedQty: 120,
         unit: 'kg',
-        reorderLevel: 120,
+        reorderLevel: 80,
         inspection: {
           packagingClean: 'Pass',
           labelNotExpired: 'Pass',
@@ -675,12 +692,12 @@ export function createSeedState(): AppState {
       },
       {
         id: mat5,
-        lotNumber: 'LOT-PEC-0093',
+        lotNumber: 'LOT-RMP-0093',
         supplierId: sup3,
-        materialName: 'Fruit Pectin Powder',
+        materialName: 'Black Pepper & Soy Marinade Premix',
         deliveryDate: offsetDate(-4),
         expiryDate: offsetDate(60),
-        receivedQty: 50,
+        receivedQty: 60,
         usedQty: 0,
         unit: 'kg',
         reorderLevel: 20,
@@ -701,12 +718,15 @@ export function createSeedState(): AppState {
         productId: prod1,
         productionDate: offsetDate(-11),
         status: 'Completed',
-        materials: [{ lotId: mat1, quantityUsed: 200 }],
+        materials: [
+          { lotId: mat1, quantityUsed: 240 },
+          { lotId: mat4, quantityUsed: 120 },
+        ],
         yieldPercent: 96.4,
         reworkCount: 0,
-        wasteReason: 'Trimming loss',
-        wasteKg: 7.2,
-        gates: buildInitialGates('Seafood', 8),
+        wasteReason: 'Batter line trim',
+        wasteKg: 6.4,
+        gates: buildInitialGates('Frozen Poultry', 8),
         createdBy: 'Ahmad Faizal Ismail',
         createdAt: offsetDateTime(-11, 7, 30),
       },
@@ -715,12 +735,12 @@ export function createSeedState(): AppState {
         productId: prod2,
         productionDate: offsetDate(-3),
         status: 'In Progress',
-        materials: [{ lotId: mat2, quantityUsed: 690 }],
-        yieldPercent: 97.8,
+        materials: [{ lotId: mat2, quantityUsed: 360 }],
+        yieldPercent: 97.2,
         reworkCount: 1,
-        wasteReason: 'Line purge',
-        wasteKg: 14.5,
-        gates: buildInitialGates('Dairy', 5, { nonFirstPassAt: 'cooking' }),
+        wasteReason: 'Dough edge trim',
+        wasteKg: 11.2,
+        gates: buildInitialGates('Frozen Pastry', 5, { nonFirstPassAt: 'cooling' }),
         createdBy: 'Ahmad Faizal Ismail',
         createdAt: offsetDateTime(-3, 7, 0),
       },
@@ -729,15 +749,12 @@ export function createSeedState(): AppState {
         productId: prod3,
         productionDate: offsetDate(-2),
         status: 'In Progress',
-        materials: [
-          { lotId: mat3, quantityUsed: 110 },
-          { lotId: mat4, quantityUsed: 140 },
-        ],
-        yieldPercent: 95.1,
+        materials: [{ lotId: mat3, quantityUsed: 160 }],
+        yieldPercent: 95.8,
         reworkCount: 0,
-        wasteReason: 'Jar fill variance',
-        wasteKg: 4.8,
-        gates: buildInitialGates('Confectionery', 3),
+        wasteReason: 'Patty forming variance',
+        wasteKg: 4.1,
+        gates: buildInitialGates('Frozen Meat', 3),
         createdBy: 'Ahmad Faizal Ismail',
         createdAt: offsetDateTime(-2, 8, 0),
       },
@@ -746,12 +763,12 @@ export function createSeedState(): AppState {
         productId: prod1,
         productionDate: offsetDate(-9),
         status: 'Rejected',
-        materials: [{ lotId: mat1, quantityUsed: 120 }],
-        yieldPercent: 84.0,
+        materials: [{ lotId: mat1, quantityUsed: 140 }],
+        yieldPercent: 83.5,
         reworkCount: 2,
-        wasteReason: 'Thermal deviation & seal fault',
-        wasteKg: 19.2,
-        gates: buildInitialGates('Seafood', 4, { deviationAt: 'cooking' }),
+        wasteReason: 'Cold room excursion & under-cook',
+        wasteKg: 18.6,
+        gates: buildInitialGates('Frozen Poultry', 4, { deviationAt: 'cooking' }),
         createdBy: 'Siti Aishah Rahman',
         createdAt: offsetDateTime(-9, 7, 45),
       },
@@ -763,7 +780,7 @@ export function createSeedState(): AppState {
         standard: 'Halal',
         batchId: bat1,
         answers: ['Pass', 'Pass', 'Pass', 'Pass'],
-        notes: 'All JAKIM Halal certificates verified for Tuna batch.',
+        notes: 'All JAKIM Halal abattoir certificates verified for Frozen Chicken Nuggets batch.',
         status: 'Compliant',
         passedCount: 4,
         applicableCount: 4,
@@ -775,7 +792,7 @@ export function createSeedState(): AppState {
         standard: 'MeSTI',
         batchId: bat1,
         answers: ['Pass', 'Pass', 'Pass', 'Pass'],
-        notes: 'Pre-op sanitation and handler hygiene verified.',
+        notes: 'IQF tunnel sanitation and cold room hygiene verified.',
         status: 'Compliant',
         passedCount: 4,
         applicableCount: 4,
@@ -787,7 +804,7 @@ export function createSeedState(): AppState {
         standard: 'HACCP',
         batchId: bat2,
         answers: ['Pass', 'Pass', 'Fail', 'Pass'],
-        notes: 'Pasteurization drop recorded on 4 days ago; corrective hold applied.',
+        notes: 'Blast freezer excursion to -15.4°C recorded 4 days ago; quarantine hold executed.',
         status: 'Non-Compliant',
         passedCount: 3,
         applicableCount: 4,
@@ -798,51 +815,51 @@ export function createSeedState(): AppState {
     audits: [
       {
         id: 'AUD-2026-001',
-        auditType: 'Halal Internal Audit',
+        auditType: 'Halal Cold-Chain Internal Audit',
         auditDate: offsetDate(-14),
         status: 'Closed',
         auditorName: 'Lim Wei Ming',
-        summary: 'Routine Halal assurance verification across dry and cold stores.',
+        summary: 'Routine Halal assurance verification across frozen meat cold rooms and IQF lines.',
       },
       {
         id: 'AUD-2026-002',
-        auditType: 'KKM MeSTI Surveillance',
+        auditType: 'KKM MeSTI & HACCP Surveillance',
         auditDate: offsetDate(-2),
         status: 'In Review',
         auditorName: 'Dr. Kavitha Nair',
-        summary: 'Sanitation, pest control logs, and dairy pasteurization line check.',
+        summary: 'Thermal cooking core logs, blast freezer calibration, and cold-chain release check.',
       },
     ],
     ncrs: [
       {
         id: 'NCR-2026-011',
         batchId: bat2,
-        title: 'Pasteurization temperature dipped to 70.6°C',
+        title: 'IQF blast freezer temperature drifted to -15.4°C',
         severity: 'Critical',
         status: 'Open',
-        correctiveAction: 'Divert milk to holding tank, inspect steam valve, re-pasteurize.',
-        resolutionStatus: 'Awaiting valve calibration sign-off',
+        correctiveAction: 'Hold curry puff trays in Buffer Room A, defrost evaporator coil, re-freeze to ≤-18°C.',
+        resolutionStatus: 'Awaiting refrigeration technician sign-off',
         createdDate: offsetDate(-4),
         reportedBy: 'Siti Aishah Rahman',
       },
       {
         id: 'NCR-2026-012',
         batchId: bat4,
-        title: 'Chiller storage temperature reached 4.8°C',
+        title: 'Cold room storage reached -14.2°C during loading',
         severity: 'Major',
         status: 'In Progress',
-        correctiveAction: 'Technician adjusting chiller thermostat; batch quarantined on hold.',
-        resolutionStatus: 'Defrost cycle under review',
+        correctiveAction: 'Repair loading bay strip curtain and quarantine affected nugget pallets.',
+        resolutionStatus: 'Door seal replacement underway',
         createdDate: offsetDate(-9),
         reportedBy: 'Ahmad Faizal Ismail',
       },
       {
         id: 'NCR-2026-009',
         batchId: bat1,
-        title: 'Minor carton ink smudge on outer label',
+        title: 'Minor frost condensation on outer carton barcode',
         severity: 'Minor',
         status: 'Resolved',
-        correctiveAction: 'Cleaned inkjet printhead and re-labelled 12 cartons.',
+        correctiveAction: 'Wiped cartons and re-printed thermal freezer-grade labels on 10 boxes.',
         resolutionStatus: 'Verified & closed',
         createdDate: offsetDate(-11),
         reportedBy: 'Lim Wei Ming',
@@ -858,7 +875,7 @@ export function createSeedState(): AppState {
         action: 'Create',
         recordId: bat1,
         oldValue: '—',
-        newValue: 'Status: In Progress, Product: Canned Tuna in Brine',
+        newValue: 'Status: In Progress, Product: Frozen Chicken Nuggets (IQF 500g)',
       },
       {
         id: 'TRL-0002',
@@ -880,7 +897,7 @@ export function createSeedState(): AppState {
         action: 'Create',
         recordId: 'LOG1A011B2C3D4E',
         oldValue: '—',
-        newValue: 'Pasteurization: 70.6 °C (Fail)',
+        newValue: 'Blast Freezer: -15.4 °C (Fail)',
       },
       {
         id: 'TRL-0004',
@@ -898,10 +915,12 @@ export function createSeedState(): AppState {
     offlineQueue: [],
     gateTemplates: DEFAULT_GATE_TEMPLATES,
     qualityReadings,
+    factoryConfig: buildIndustryPreset('Frozen Food Manufacturing'),
   };
 }
 
 export function createBlankWorkspaceState(ownerUser?: AppState['users'][number]): AppState {
+  const defaultConfig = createGeneralDefaultConfig();
   return {
     users: ownerUser ? [ownerUser] : [],
     products: [],
@@ -915,7 +934,10 @@ export function createBlankWorkspaceState(ownerUser?: AppState['users'][number])
     auditTrail: [],
     offlineMode: false,
     offlineQueue: [],
-    gateTemplates: DEFAULT_GATE_TEMPLATES,
+    gateTemplates: defaultConfig.productTypes.map((pt) =>
+      buildDefaultGateTemplate(pt)
+    ),
     qualityReadings: [],
+    factoryConfig: defaultConfig,
   };
 }

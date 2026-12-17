@@ -1,6 +1,9 @@
 import {
+  AppState,
   Batch,
   CcpCheckpointKey,
+  CustomCcpCheckpoint,
+  FactoryConfig,
   GateStageKey,
   PageKey,
   Supplier,
@@ -78,9 +81,10 @@ export interface CcpRule {
   direction: 'gte' | 'lte'; // <= when target < limit, >= otherwise
 }
 
-export const CCP_RULES: Record<CcpCheckpointKey, CcpRule> = {
+export const LEGACY_CCP_RULES: Record<string, CustomCcpCheckpoint> = {
   pasteurization: {
     key: 'pasteurization',
+    label: 'Pasteurization Temperature',
     target: 75,
     limit: 72,
     unit: '°C',
@@ -88,6 +92,7 @@ export const CCP_RULES: Record<CcpCheckpointKey, CcpRule> = {
   },
   cooking_core: {
     key: 'cooking_core',
+    label: 'Cooking Core Temperature',
     target: 78,
     limit: 75,
     unit: '°C',
@@ -95,32 +100,132 @@ export const CCP_RULES: Record<CcpCheckpointKey, CcpRule> = {
   },
   chiller_storage: {
     key: 'chiller_storage',
+    label: 'Chiller Storage Temperature',
     target: 2,
     limit: 4,
     unit: '°C',
     direction: 'lte',
   },
+  blast_freezing: {
+    key: 'blast_freezing',
+    label: 'IQF Blast Freezer Temperature',
+    target: -35,
+    limit: -18,
+    unit: '°C',
+    direction: 'lte',
+  },
+  cold_room_storage: {
+    key: 'cold_room_storage',
+    label: 'Cold Room Storage Temperature',
+    target: -20,
+    limit: -18,
+    unit: '°C',
+    direction: 'lte',
+  },
+  oven_baking: {
+    key: 'oven_baking',
+    label: 'Oven Baking Core Temperature',
+    target: 185,
+    limit: 175,
+    unit: '°C',
+    direction: 'gte',
+  },
+  water_activity: {
+    key: 'water_activity',
+    label: 'Post-Bake Water Activity (aw)',
+    target: 0.35,
+    limit: 0.6,
+    unit: 'aw',
+    direction: 'lte',
+  },
+  dry_storage: {
+    key: 'dry_storage',
+    label: 'Dry Warehouse Temperature',
+    target: 23,
+    limit: 28,
+    unit: '°C',
+    direction: 'lte',
+  },
 };
 
-export function evaluateCcpReading(
+export const CCP_RULES: Record<CcpCheckpointKey, CcpRule> = LEGACY_CCP_RULES;
+
+export function getCcpCheckpoints(config?: FactoryConfig): CustomCcpCheckpoint[] {
+  if (config?.ccpCheckpoints && config.ccpCheckpoints.length > 0) {
+    return config.ccpCheckpoints;
+  }
+  return [
+    LEGACY_CCP_RULES.pasteurization,
+    LEGACY_CCP_RULES.cooking_core,
+    LEGACY_CCP_RULES.chiller_storage,
+  ];
+}
+
+export function findCcpCheckpointRule(
+  checkpointKey: string,
+  config?: FactoryConfig
+): CustomCcpCheckpoint {
+  const fromConfig = config?.ccpCheckpoints?.find((c) => c.key === checkpointKey);
+  if (fromConfig) return fromConfig;
+  const fromLegacy = LEGACY_CCP_RULES[checkpointKey];
+  if (fromLegacy) return fromLegacy;
+  return {
+    key: checkpointKey,
+    label: checkpointKey.replace(/_/g, ' '),
+    target: 75,
+    limit: 72,
+    unit: '°C',
+    direction: 'gte',
+  };
+}
+
+export function evaluateCcpWithConfig(
   checkpoint: CcpCheckpointKey,
-  value: number
+  value: number,
+  config?: FactoryConfig
 ): boolean {
-  const rule = CCP_RULES[checkpoint];
+  const rule = findCcpCheckpointRule(checkpoint, config);
   if (rule.direction === 'lte') {
     return value <= rule.limit;
   }
   return value >= rule.limit;
 }
 
+export function evaluateCcpReading(
+  checkpoint: CcpCheckpointKey,
+  value: number,
+  config?: FactoryConfig
+): boolean {
+  return evaluateCcpWithConfig(checkpoint, value, config);
+}
+
 export function isSupplierValidForDate(
   supplier: Supplier | undefined,
-  deliveryDate: string
+  deliveryDate: string,
+  blockExpired = true
 ): boolean {
   if (!supplier) return false;
+  if (!blockExpired) return supplier.status !== 'Inactive';
   if (supplier.status !== 'Active') return false;
   if (supplier.expiryDate < deliveryDate) return false;
   return true;
+}
+
+export function getProductTypeOptions(state: AppState): string[] {
+  const set = new Set<string>();
+  (state.factoryConfig?.productTypes || []).forEach((pt) => {
+    if (pt.trim()) set.add(pt.trim());
+  });
+  state.products.forEach((p) => {
+    if (p.type?.trim()) set.add(p.type.trim());
+  });
+  state.gateTemplates.forEach((g) => {
+    if (g.productType?.trim()) set.add(g.productType.trim());
+  });
+  if (set.size === 0) {
+    set.add('Packaged Food');
+  }
+  return Array.from(set);
 }
 
 export function downloadCSV(
@@ -213,6 +318,7 @@ export function getAllowedPagesForRole(role: UserRole): Set<PageKey> {
         'production-performance',
         'inventory',
         'products',
+        'factory-config',
         'users',
       ]);
     case 'Production Staff':
@@ -244,6 +350,7 @@ export function getAllowedPagesForRole(role: UserRole): Set<PageKey> {
         'production-performance',
         'inventory',
         'products',
+        'factory-config',
       ]);
     case 'Auditor':
     case 'Lead Auditor':

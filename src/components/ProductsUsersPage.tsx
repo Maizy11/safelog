@@ -14,6 +14,7 @@ import {
   canManageSetup,
   canManageUsers,
   downloadCSV,
+  getProductTypeOptions,
 } from '../utils/helpers';
 import { TableToolbar } from './TableToolbar';
 
@@ -31,8 +32,9 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   onAddProduct,
 }) => {
   const canEdit = canManageSetup(user.role);
+  const productTypes = useMemo(() => getProductTypeOptions(state), [state]);
   const [name, setName] = useState('');
-  const [type, setType] = useState<ProductType>('Seafood');
+  const [type, setType] = useState<ProductType>(() => productTypes[0] || 'Packaged Food');
   const [shelfLifeMonths, setShelfLifeMonths] = useState('12');
   const [err, setErr] = useState('');
   const [quickFilter, setQuickFilter] = useState('');
@@ -114,7 +116,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             <h5 className="mb-3">{tr(lang, 'addProduct')}</h5>
             {err && <div className="sl-alert sl-alert-danger mb-3">{err}</div>}
             <div className="row g-3 align-items-end">
-              <div className="col-12 col-md-5">
+              <div className="col-12 col-md-6 col-lg-5">
                 <label className="form-label fw-medium">
                   {tr(lang, 'productNameLabel')}
                 </label>
@@ -131,15 +133,17 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 </label>
                 <select
                   className="form-select"
-                  value={type}
+                  value={productTypes.includes(type) ? type : productTypes[0] || ''}
                   onChange={(e) => setType(e.target.value as ProductType)}
                 >
-                  <option value="Seafood">{tr(lang, 'Seafood')}</option>
-                  <option value="Dairy">{tr(lang, 'Dairy')}</option>
-                  <option value="Confectionery">{tr(lang, 'Confectionery')}</option>
+                  {productTypes.map((pt) => (
+                    <option key={pt} value={pt}>
+                      {tr(lang, pt)}
+                    </option>
+                  ))}
                 </select>
               </div>
-              <div className="col-6 col-md-2">
+              <div className="col-6 col-md-3 col-lg-2">
                 <label className="form-label fw-medium">
                   {tr(lang, 'shelfLifeLabel')}
                 </label>
@@ -151,7 +155,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                   onChange={(e) => setShelfLifeMonths(e.target.value)}
                 />
               </div>
-              <div className="col-12 col-md-2">
+              <div className="col-12 col-lg-2">
                 <button type="submit" className="btn btn-primary w-100">
                   {tr(lang, 'save')}
                 </button>
@@ -503,7 +507,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({
           <h5 className="mb-3">{tr(lang, 'addUser')}</h5>
           {err && <div className="sl-alert sl-alert-danger mb-3">{err}</div>}
           <div className="row g-3 align-items-end">
-            <div className="col-12 col-md-3">
+            <div className="col-12 col-md-6 col-lg-3">
               <label className="form-label fw-medium">
                 {tr(lang, 'fullNameLabel')}
               </label>
@@ -514,7 +518,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
-            <div className="col-12 col-md-3">
+            <div className="col-12 col-md-6 col-lg-3">
               <label className="form-label fw-medium">
                 {tr(lang, 'emailLabel')}
               </label>
@@ -525,7 +529,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({
                 onChange={(e) => setEmail(e.target.value)}
               />
             </div>
-            <div className="col-6 col-md-2">
+            <div className="col-6 col-md-4 col-lg-2">
               <label className="form-label fw-medium">
                 {tr(lang, 'passwordLabel')}
               </label>
@@ -536,7 +540,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
-            <div className="col-6 col-md-2">
+            <div className="col-6 col-md-4 col-lg-2">
               <label className="form-label fw-medium">
                 {tr(lang, 'roleLabel')}
               </label>
@@ -552,7 +556,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({
                 ))}
               </select>
             </div>
-            <div className="col-12 col-md-2">
+            <div className="col-12 col-md-4 col-lg-2">
               <button type="submit" className="btn btn-primary w-100">
                 {tr(lang, 'save')}
               </button>

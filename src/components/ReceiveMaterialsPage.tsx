@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { tr } from '../i18n';
 import {
   AppState,
@@ -34,6 +34,18 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
   const canCreate = canCreateProductionRecords(user.role);
   const today = todayIsoDate();
 
+  const verificationCfg = state.factoryConfig?.supplierVerification;
+  const requiredChecks = useMemo(() => {
+    const list = verificationCfg?.requiredChecks;
+    if (list && list.length > 0) return list;
+    return [
+      tr(lang, 'insp1'),
+      tr(lang, 'insp2'),
+      tr(lang, 'insp3'),
+      tr(lang, 'insp4'),
+    ];
+  }, [verificationCfg?.requiredChecks, lang]);
+
   const [supplierId, setSupplierId] = useState(state.suppliers[0]?.id || '');
   const [lotNumber, setLotNumber] = useState('');
   const [materialName, setMaterialName] = useState('');
@@ -42,16 +54,23 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
   const [receivedQty, setReceivedQty] = useState('');
   const [unit, setUnit] = useState('kg');
   const [reorderLevel, setReorderLevel] = useState('50');
-  const [insp1, setInsp1] = useState<InspectionAnswer | ''>('');
-  const [insp2, setInsp2] = useState<InspectionAnswer | ''>('');
-  const [insp3, setInsp3] = useState<InspectionAnswer | ''>('');
-  const [insp4, setInsp4] = useState<InspectionAnswer | ''>('');
+  const [checkAnswers, setCheckAnswers] = useState<(InspectionAnswer | '')[]>(() =>
+    requiredChecks.map(() => '')
+  );
   const [decision, setDecision] = useState<MaterialDecision>('Accepted');
   const [errorMsg, setErrorMsg] = useState('');
   const [quickFilter, setQuickFilter] = useState('');
   const [mobileTab, setMobileTab] = useState<'form' | 'list'>(
     canCreate ? 'form' : 'list'
   );
+
+  useEffect(() => {
+    setCheckAnswers((prev) =>
+      prev.length === requiredChecks.length
+        ? prev
+        : requiredChecks.map(() => '')
+    );
+  }, [requiredChecks]);
 
   const supplierMap = useMemo(
     () => new Map(state.suppliers.map((s) => [s.id, s])),
@@ -80,12 +99,15 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
       return;
     }
 
-    if (!insp1 || !insp2 || !insp3 || !insp4) {
-      setErrorMsg(tr(lang, 'errInspIncomplete'));
+    if (
+      checkAnswers.length !== requiredChecks.length ||
+      checkAnswers.some((a) => !a)
+    ) {
+      setErrorMsg(tr(lang, 'errChecklistIncompleteDynamic'));
       return;
     }
 
-    const answers = [insp1, insp2, insp3, insp4];
+    const answers = checkAnswers as InspectionAnswer[];
     const hasFail = answers.includes('Fail');
     if (decision === 'Accepted' && hasFail) {
       setErrorMsg(tr(lang, 'errFailCannotAccept'));
@@ -93,7 +115,12 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
     }
 
     const sup = supplierMap.get(supplierId);
-    if (decision === 'Accepted' && !isSupplierValidForDate(sup, deliveryDate)) {
+    const blockExpired =
+      verificationCfg?.blockExpiredCertOnReceive !== false;
+    if (
+      decision === 'Accepted' &&
+      !isSupplierValidForDate(sup, deliveryDate, blockExpired)
+    ) {
       setErrorMsg(tr(lang, 'errSupplierInvalid'));
       return;
     }
@@ -108,11 +135,15 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
       unit: unit.trim() || 'kg',
       reorderLevel: Number(reorderLevel) || 0,
       inspection: {
-        packagingClean: insp1,
-        labelNotExpired: insp2,
-        halalVerified: insp3,
-        tempVehicleOk: insp4,
+        packagingClean: answers[0] || 'N/A',
+        labelNotExpired: answers[1] || 'N/A',
+        halalVerified: answers[2] || 'N/A',
+        tempVehicleOk: answers[3] || 'N/A',
       },
+      customChecks: requiredChecks.map((label, idx) => ({
+        label,
+        answer: answers[idx],
+      })),
       decision,
     });
 
@@ -120,10 +151,7 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
     setMaterialName('');
     setReceivedQty('');
     setExpiryDate('');
-    setInsp1('');
-    setInsp2('');
-    setInsp3('');
-    setInsp4('');
+    setCheckAnswers(requiredChecks.map(() => ''));
     setDecision('Accepted');
   };
 
@@ -181,12 +209,12 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
       style={{ borderBottom: '1px solid var(--line)' }}
     >
       <span style={{ fontSize: '14px' }}>{label}</span>
-      <div className="d-flex gap-3">
+      <div className="d-flex flex-wrap gap-3 pt-1">
         {(['Pass', 'Fail', 'N/A'] as InspectionAnswer[]).map((opt) => (
           <label
             key={opt}
-            className="d-inline-flex align-items-center gap-1"
-            style={{ fontSize: '13.5px', cursor: 'pointer' }}
+            className="d-inline-flex align-items-center gap-2"
+            style={{ fontSize: '13.5px', cursor: 'pointer', minHeight: '32px' }}
           >
             <input
               type="radio"
@@ -251,7 +279,7 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
               </div>
             )}
             <div className="row g-3 mb-3">
-              <div className="col-12 col-md-4">
+              <div className="col-12 col-md-6 col-lg-4">
                 <label className="form-label fw-medium">
                   {tr(lang, 'supplierLabel')}
                 </label>
@@ -267,7 +295,7 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
                   ))}
                 </select>
               </div>
-              <div className="col-12 col-sm-6 col-md-4">
+              <div className="col-12 col-sm-6 col-lg-4">
                 <label className="form-label fw-medium">
                   {tr(lang, 'lotNumberLabel')}
                 </label>
@@ -279,7 +307,7 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
                   placeholder="LOT-2026-001"
                 />
               </div>
-              <div className="col-12 col-sm-6 col-md-4">
+              <div className="col-12 col-sm-6 col-lg-4">
                 <label className="form-label fw-medium">
                   {tr(lang, 'materialNameLabel')}
                 </label>
@@ -314,7 +342,7 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
                   onChange={(e) => setExpiryDate(e.target.value)}
                 />
               </div>
-              <div className="col-4 col-md-2">
+              <div className="col-6 col-sm-4 col-md-2">
                 <label className="form-label fw-medium">
                   {tr(lang, 'receivedQtyLabel')}
                 </label>
@@ -327,7 +355,7 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
                   onChange={(e) => setReceivedQty(e.target.value)}
                 />
               </div>
-              <div className="col-4 col-md-2">
+              <div className="col-6 col-sm-4 col-md-2">
                 <label className="form-label fw-medium">
                   {tr(lang, 'unitLabel')}
                 </label>
@@ -341,7 +369,7 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
                   <option value="pcs">pcs</option>
                 </select>
               </div>
-              <div className="col-4 col-md-2">
+              <div className="col-12 col-sm-4 col-md-2">
                 <label className="form-label fw-medium">
                   {tr(lang, 'reorderLevelLabel')}
                 </label>
@@ -358,7 +386,8 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
             <div
               className="p-3 mb-3"
               style={{
-                backgroundColor: '#F8F9FB',
+                backgroundColor: 'var(--surface-subtle)',
+                color: 'var(--ink)',
                 border: '1px solid var(--line)',
                 borderRadius: '6px',
               }}
@@ -366,14 +395,23 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
               <div className="fw-semibold mb-2" style={{ fontSize: '14px' }}>
                 {tr(lang, 'inspectionChecklistTitle')}
               </div>
-              {renderRadioGroup(tr(lang, 'insp1'), 'insp1', insp1, setInsp1)}
-              {renderRadioGroup(tr(lang, 'insp2'), 'insp2', insp2, setInsp2)}
-              {renderRadioGroup(tr(lang, 'insp3'), 'insp3', insp3, setInsp3)}
-              {renderRadioGroup(tr(lang, 'insp4'), 'insp4', insp4, setInsp4)}
+              {requiredChecks.map((label, idx) => (
+                <React.Fragment key={idx}>
+                  {renderRadioGroup(
+                    `${idx + 1}. ${label}`,
+                    `insp-${idx}`,
+                    checkAnswers[idx] || '',
+                    (val) =>
+                      setCheckAnswers((prev) =>
+                        prev.map((item, i) => (i === idx ? val : item))
+                      )
+                  )}
+                </React.Fragment>
+              ))}
             </div>
 
             <div className="d-flex flex-wrap align-items-end justify-content-between gap-3">
-              <div style={{ minWidth: '220px' }}>
+              <div className="flex-grow-1 flex-sm-grow-0" style={{ minWidth: '200px' }}>
                 <label className="form-label fw-medium">
                   {tr(lang, 'decisionLabel')}
                 </label>
@@ -388,7 +426,7 @@ export const ReceiveMaterialsPage: React.FC<ReceiveMaterialsPageProps> = ({
                   <option value="Rejected">{tr(lang, 'Rejected')}</option>
                 </select>
               </div>
-              <button type="submit" className="btn btn-primary">
+              <button type="submit" className="btn btn-primary px-4">
                 {tr(lang, 'save')}
               </button>
             </div>

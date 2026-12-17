@@ -1,7 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { tr } from '../i18n';
 import { AppState, Language, ProductType, User } from '../types';
-import { CCP_RULES, formatDateTime, todayIsoDate } from '../utils/helpers';
+import {
+  findCcpCheckpointRule,
+  formatDateTime,
+  getProductTypeOptions,
+  todayIsoDate,
+} from '../utils/helpers';
 import { SafeLogLogo } from './SafeLogLogo';
 
 interface ReportsPageProps {
@@ -19,6 +24,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
 }) => {
   const [filterProduct, setFilterProduct] = useState('');
   const [filterProductType, setFilterProductType] = useState<'' | ProductType>('');
+  const productTypes = useMemo(() => getProductTypeOptions(state), [state]);
 
   const productMap = useMemo(
     () => new Map(state.products.map((p) => [p.id, p])),
@@ -190,9 +196,11 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
               }
             >
               <option value="">{tr(lang, 'all')}</option>
-              <option value="Seafood">{tr(lang, 'Seafood')}</option>
-              <option value="Dairy">{tr(lang, 'Dairy')}</option>
-              <option value="Confectionery">{tr(lang, 'Confectionery')}</option>
+              {productTypes.map((pt) => (
+                <option key={pt} value={pt}>
+                  {tr(lang, pt)}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -213,9 +221,14 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             <div className="d-flex align-items-center gap-3">
               <SafeLogLogo size={52} />
               <div>
-                <h3 className="h5 mb-0">{tr(lang, 'appName')}</h3>
+                <h3 className="h5 mb-0">
+                  {user.factoryName || tr(lang, 'appName')}
+                </h3>
                 <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
                   {tr(lang, 'appSubtitle')}
+                  {state.factoryConfig?.manufacturingCategory
+                    ? ` · ${state.factoryConfig.manufacturingCategory}`
+                    : ''}
                 </div>
               </div>
             </div>
@@ -252,16 +265,16 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
           {/* 1. Batch Information */}
           <h6 className="fw-semibold mb-2">{tr(lang, 'sec1')}</h6>
           <div className="table-responsive mb-4">
-            <table className="table table-bordered table-sm mb-0" style={{ fontSize: '13.5px' }}>
+            <table className="table sl-table table-bordered table-sm mb-0" style={{ fontSize: '13.5px' }}>
               <tbody>
                 <tr>
-                  <th style={{ width: '25%', backgroundColor: '#F8F9FB' }}>
+                  <th style={{ width: '25%', backgroundColor: 'var(--surface-subtle)' }}>
                     Batch ID
                   </th>
                   <td className="mono" style={{ width: '25%' }}>
                     {batch.id}
                   </td>
-                  <th style={{ width: '25%', backgroundColor: '#F8F9FB' }}>
+                  <th style={{ width: '25%', backgroundColor: 'var(--surface-subtle)' }}>
                     {tr(lang, 'productionDateLabel')}
                   </th>
                   <td className="mono" style={{ width: '25%' }}>
@@ -269,21 +282,21 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   </td>
                 </tr>
                 <tr>
-                  <th style={{ backgroundColor: '#F8F9FB' }}>
+                  <th style={{ backgroundColor: 'var(--surface-subtle)' }}>
                     {tr(lang, 'product')}
                   </th>
                   <td>{product?.name}</td>
-                  <th style={{ backgroundColor: '#F8F9FB' }}>
+                  <th style={{ backgroundColor: 'var(--surface-subtle)' }}>
                     {tr(lang, 'productType')}
                   </th>
                   <td>{product ? tr(lang, product.type) : '—'}</td>
                 </tr>
                 <tr>
-                  <th style={{ backgroundColor: '#F8F9FB' }}>
+                  <th style={{ backgroundColor: 'var(--surface-subtle)' }}>
                     {tr(lang, 'status')}
                   </th>
                   <td>{tr(lang, batch.status)}</td>
-                  <th style={{ backgroundColor: '#F8F9FB' }}>
+                  <th style={{ backgroundColor: 'var(--surface-subtle)' }}>
                     {tr(lang, 'shelfLifeLabel')}
                   </th>
                   <td className="mono">{product?.shelfLifeMonths} m</td>
@@ -358,16 +371,21 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   </tr>
                 ) : (
                   batchCcp.map((r) => {
-                    const rule = CCP_RULES[r.checkpoint];
+                    const rule = findCcpCheckpointRule(
+                      r.checkpoint,
+                      state.factoryConfig
+                    );
                     const sym = rule.direction === 'lte' ? '≤' : '≥';
                     return (
                       <tr key={r.id}>
                         <td className="mono">{r.id}</td>
-                        <td>{tr(lang, `cp_${r.checkpoint}`)}</td>
+                        <td>{rule.label}</td>
                         <td className="mono">
                           {sym} {rule.limit} {rule.unit}
                         </td>
-                        <td className="mono">{r.measuredValue.toFixed(2)} °C</td>
+                        <td className="mono">
+                          {r.measuredValue.toFixed(2)} {rule.unit}
+                        </td>
                         <td>
                           <span
                             className={`sl-badge ${

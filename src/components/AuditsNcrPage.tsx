@@ -129,7 +129,7 @@ export const AuditsPage: React.FC<AuditsPageProps> = ({
             <h5 className="mb-3">{tr(lang, 'addAudit')}</h5>
             {err && <div className="sl-alert sl-alert-danger mb-3">{err}</div>}
             <div className="row g-3">
-              <div className="col-12 col-md-4">
+              <div className="col-12 col-md-6 col-lg-4">
                 <label className="form-label fw-medium">
                   {tr(lang, 'auditTypeLabel')}
                 </label>
@@ -140,7 +140,7 @@ export const AuditsPage: React.FC<AuditsPageProps> = ({
                   onChange={(e) => setAuditType(e.target.value)}
                 />
               </div>
-              <div className="col-6 col-md-3">
+              <div className="col-6 col-md-3 col-lg-4">
                 <label className="form-label fw-medium">
                   {tr(lang, 'auditDateLabel')}
                 </label>
@@ -151,7 +151,7 @@ export const AuditsPage: React.FC<AuditsPageProps> = ({
                   onChange={(e) => setAuditDate(e.target.value)}
                 />
               </div>
-              <div className="col-6 col-md-3">
+              <div className="col-6 col-md-3 col-lg-4">
                 <label className="form-label fw-medium">
                   {tr(lang, 'status')}
                 </label>
@@ -402,7 +402,7 @@ export const NcrPage: React.FC<NcrPageProps> = ({
             <h5 className="mb-3">{tr(lang, 'addNcr')}</h5>
             {err && <div className="sl-alert sl-alert-danger mb-3">{err}</div>}
             <div className="row g-3">
-              <div className="col-12 col-md-5">
+              <div className="col-12 col-md-6 col-lg-5">
                 <label className="form-label fw-medium">
                   {tr(lang, 'ncrTitleLabel')}
                 </label>
@@ -413,7 +413,7 @@ export const NcrPage: React.FC<NcrPageProps> = ({
                   onChange={(e) => setTitle(e.target.value)}
                 />
               </div>
-              <div className="col-6 col-md-3">
+              <div className="col-12 col-sm-4 col-md-6 col-lg-3">
                 <label className="form-label fw-medium">
                   {tr(lang, 'optionalBatchLabel')}
                 </label>
@@ -430,7 +430,7 @@ export const NcrPage: React.FC<NcrPageProps> = ({
                   ))}
                 </select>
               </div>
-              <div className="col-6 col-md-2">
+              <div className="col-6 col-sm-4 col-md-6 col-lg-2">
                 <label className="form-label fw-medium">
                   {tr(lang, 'severityLabel')}
                 </label>
@@ -444,7 +444,7 @@ export const NcrPage: React.FC<NcrPageProps> = ({
                   <option value="Critical">{tr(lang, 'Critical')}</option>
                 </select>
               </div>
-              <div className="col-6 col-md-2">
+              <div className="col-6 col-sm-4 col-md-6 col-lg-2">
                 <label className="form-label fw-medium">
                   {tr(lang, 'status')}
                 </label>

@@ -5,6 +5,7 @@ import {
   canAccessPage,
   daysUntil,
   downloadCSV,
+  findCcpCheckpointRule,
   formatDateTime,
   todayIsoDate,
 } from '../utils/helpers';
@@ -83,15 +84,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     page: PageKey;
   }[] = [];
 
+  const warnDays =
+    state.factoryConfig?.supplierVerification?.expiryWarningDays ?? 30;
+
   failedReadings.slice(0, 4).forEach((r) => {
+    const cpRule = findCcpCheckpointRule(r.checkpoint, state.factoryConfig);
     attentionItems.push({
       id: `fail-${r.id}`,
       severityLabel: tr(lang, 'fail'),
       badgeCls: 'sl-badge-danger',
       label: `${tr(lang, 'failedCcpPrefix')}: ${r.batchId}`,
-      sub: `${tr(lang, `cp_${r.checkpoint}`)} · ${r.measuredValue.toFixed(
-        2
-      )} °C · ${formatDateTime(r.capturedAt || r.recordedAt)}`,
+      sub: `${cpRule.label} · ${r.measuredValue.toFixed(2)} ${
+        cpRule.unit
+      } · ${formatDateTime(r.capturedAt || r.recordedAt)}`,
       page: 'log-ccp',
     });
   });
@@ -118,7 +123,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         sub: `${sup.certificateRef} · ${sup.expiryDate}`,
         page: 'suppliers',
       });
-    } else if (d <= 30) {
+    } else if (d <= warnDays) {
       attentionItems.push({
         id: `sup-warn-${sup.id}`,
         severityLabel: `${d}d`,
@@ -140,10 +145,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     .filter((r) => {
       if (!tableFilter.trim()) return true;
       const q = tableFilter.toLowerCase();
+      const cpRule = findCcpCheckpointRule(r.checkpoint, state.factoryConfig);
       return (
         r.id.toLowerCase().includes(q) ||
         r.batchId.toLowerCase().includes(q) ||
-        tr(lang, `cp_${r.checkpoint}`).toLowerCase().includes(q) ||
+        cpRule.label.toLowerCase().includes(q) ||
         r.recordedBy.toLowerCase().includes(q)
       );
     })
@@ -156,20 +162,23 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         'Log ID',
         'Batch ID',
         'Checkpoint',
-        'Measured (°C)',
+        'Measured',
         'Status',
         'Recorded By',
         'Time',
       ],
-      latestReadings.map((r) => [
-        r.id,
-        r.batchId,
-        tr(lang, `cp_${r.checkpoint}`),
-        r.measuredValue.toFixed(2),
-        r.passed ? tr(lang, 'pass') : tr(lang, 'fail'),
-        r.recordedBy,
-        formatDateTime(r.capturedAt || r.recordedAt),
-      ])
+      latestReadings.map((r) => {
+        const cpRule = findCcpCheckpointRule(r.checkpoint, state.factoryConfig);
+        return [
+          r.id,
+          r.batchId,
+          cpRule.label,
+          `${r.measuredValue.toFixed(2)} ${cpRule.unit}`,
+          r.passed ? tr(lang, 'pass') : tr(lang, 'fail'),
+          r.recordedBy,
+          formatDateTime(r.capturedAt || r.recordedAt),
+        ];
+      })
     );
   };
 
@@ -206,6 +215,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </h2>
           <p className="d-flex flex-wrap align-items-center gap-2">
             <span>{fullDate}</span>
+            {state.factoryConfig?.manufacturingCategory && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{state.factoryConfig.manufacturingCategory}</span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             {attentionCount > 0 ? (
               <span style={{ color: 'var(--warn)', fontWeight: 500 }}>
@@ -582,34 +597,42 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   </td>
                 </tr>
               ) : (
-                latestReadings.map((r, idx) => (
-                  <tr
-                    key={r.id}
-                    className={
-                      !showAllReadings && idx >= 4
-                        ? 'd-none d-md-table-row'
-                        : ''
-                    }
-                  >
-                    <td className="mono">{r.id}</td>
-                    <td className="mono">{r.batchId}</td>
-                    <td>{tr(lang, `cp_${r.checkpoint}`)}</td>
-                    <td className="mono">{r.measuredValue.toFixed(2)} °C</td>
-                    <td>
-                      <span
-                        className={`sl-badge ${
-                          r.passed ? 'sl-badge-success' : 'sl-badge-danger'
-                        }`}
-                      >
-                        {r.passed ? tr(lang, 'pass') : tr(lang, 'fail')}
-                      </span>
-                    </td>
-                    <td>{r.recordedBy}</td>
-                    <td className="mono">
-                      {formatDateTime(r.capturedAt || r.recordedAt)}
-                    </td>
-                  </tr>
-                ))
+                latestReadings.map((r, idx) => {
+                  const cpRule = findCcpCheckpointRule(
+                    r.checkpoint,
+                    state.factoryConfig
+                  );
+                  return (
+                    <tr
+                      key={r.id}
+                      className={
+                        !showAllReadings && idx >= 4
+                          ? 'd-none d-md-table-row'
+                          : ''
+                      }
+                    >
+                      <td className="mono">{r.id}</td>
+                      <td className="mono">{r.batchId}</td>
+                      <td>{cpRule.label}</td>
+                      <td className="mono">
+                        {r.measuredValue.toFixed(2)} {cpRule.unit}
+                      </td>
+                      <td>
+                        <span
+                          className={`sl-badge ${
+                            r.passed ? 'sl-badge-success' : 'sl-badge-danger'
+                          }`}
+                        >
+                          {r.passed ? tr(lang, 'pass') : tr(lang, 'fail')}
+                        </span>
+                      </td>
+                      <td>{r.recordedBy}</td>
+                      <td className="mono">
+                        {formatDateTime(r.capturedAt || r.recordedAt)}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

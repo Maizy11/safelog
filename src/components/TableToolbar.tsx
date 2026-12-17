@@ -20,14 +20,11 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   extraRight,
 }) => {
   return (
-    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div className="sl-toolbar-row">
       {title ? <h5 className="mb-0">{title}</h5> : <div />}
-      <div className="d-flex flex-wrap align-items-center gap-2 w-100 w-md-auto justify-content-md-end">
+      <div className="sl-toolbar-controls">
         {extraRight}
-        <div
-          className="input-group input-group-sm flex-grow-1 flex-md-grow-0"
-          style={{ minWidth: '150px', maxWidth: '240px' }}
-        >
+        <div className="input-group input-group-sm sl-toolbar-search">
           <span className="input-group-text">
             <i className="bi bi-search" style={{ color: 'var(--muted)' }} />
           </span>

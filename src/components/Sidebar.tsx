@@ -146,6 +146,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       groupLabelKey: 'groupSetup',
       items: [
         { key: 'products', labelKey: 'navProducts', icon: 'bi-box-seam' },
+        { key: 'factory-config', labelKey: 'navFactoryConfig', icon: 'bi-sliders' },
         { key: 'users', labelKey: 'navUsers', icon: 'bi-people' },
       ],
     },

@@ -1,7 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { tr } from '../i18n';
 import { AppState, Language, ProductType } from '../types';
-import { downloadCSV, formatDateTime } from '../utils/helpers';
+import {
+  downloadCSV,
+  formatDateTime,
+  getProductTypeOptions,
+} from '../utils/helpers';
 import { TableToolbar } from './TableToolbar';
 
 interface QualityTrendsPageProps {
@@ -13,6 +17,7 @@ export const QualityTrendsPage: React.FC<QualityTrendsPageProps> = ({
   lang,
   state,
 }) => {
+  const productTypes = useMemo(() => getProductTypeOptions(state), [state]);
   const [productTypeFilter, setProductTypeFilter] = useState<'' | ProductType>('');
   const filteredProducts = useMemo(
     () =>
@@ -145,9 +150,11 @@ export const QualityTrendsPage: React.FC<QualityTrendsPageProps> = ({
               }
             >
               <option value="">{tr(lang, 'all')}</option>
-              <option value="Seafood">{tr(lang, 'Seafood')}</option>
-              <option value="Dairy">{tr(lang, 'Dairy')}</option>
-              <option value="Confectionery">{tr(lang, 'Confectionery')}</option>
+              {productTypes.map((pt) => (
+                <option key={pt} value={pt}>
+                  {tr(lang, pt)}
+                </option>
+              ))}
             </select>
           </div>
           <div className="col-6 col-md-3">

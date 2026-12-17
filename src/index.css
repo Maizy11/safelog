@@ -82,6 +82,11 @@
   --chart-axis: #94A3B8;
 }
 
+html,
+body {
+  overflow-x: hidden;
+}
+
 body {
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 15px;
@@ -416,6 +421,7 @@ h1, h2, h3, h4, h5, h6 {
 .sl-main {
   margin-left: 268px;
   min-height: 100vh;
+  min-width: 0;
   background-color: var(--paper);
   padding: 16px 32px 48px;
   transition: margin-left 180ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -428,6 +434,96 @@ h1, h2, h3, h4, h5, h6 {
 .sl-topbar {
   min-height: 52px;
   border-bottom: 1px solid var(--line);
+}
+
+.sl-offline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--input-border);
+  background-color: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sl-offline-btn:hover {
+  background-color: var(--surface-subtle);
+  border-color: var(--muted);
+}
+
+.sl-offline-btn.active {
+  background-color: var(--warn-bg);
+  border-color: var(--warn);
+  color: var(--alert-warn-fg);
+}
+
+.sl-offline-state {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: var(--surface-subtle);
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.sl-offline-btn.active .sl-offline-state {
+  background-color: var(--warn);
+  color: #FFFFFF;
+}
+
+/* Responsive Table Toolbar */
+.sl-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.sl-toolbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.sl-toolbar-search {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.sl-filter-select {
+  flex: 1 1 135px;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .sl-toolbar-controls {
+    width: auto;
+    justify-content: flex-end;
+    margin-left: auto;
+  }
+  .sl-toolbar-search {
+    flex: 0 1 220px;
+    min-width: 170px;
+  }
+  .sl-filter-select {
+    flex: 0 1 auto;
+    width: 165px;
+  }
 }
 
 .sl-page-header {
@@ -540,7 +636,7 @@ h1, h2, h3, h4, h5, h6 {
   .sl-main,
   .sl-main.sidebar-collapsed {
     margin-left: 0;
-    padding: 10px 14px 76px;
+    padding: 14px 20px 80px;
   }
   .sl-overlay.active {
     display: block;
@@ -557,16 +653,25 @@ h1, h2, h3, h4, h5, h6 {
     width: 100%;
   }
   .sl-login-right {
-    padding: 16px 14px 28px;
+    padding: 18px 20px 32px;
     justify-content: flex-start;
   }
 }
 
 @media (max-width: 767.98px) {
+  .sl-main,
+  .sl-main.sidebar-collapsed {
+    padding: 10px 12px 74px;
+  }
   .sl-topbar {
-    min-height: 44px;
-    padding-bottom: 8px !important;
+    min-height: 46px;
+    padding-bottom: 10px !important;
     margin-bottom: 12px !important;
+  }
+  .sl-offline-btn {
+    min-height: 36px;
+    padding: 5px 8px;
+    font-size: 12.5px;
   }
   .sl-page-header {
     padding-bottom: 10px;
@@ -581,7 +686,7 @@ h1, h2, h3, h4, h5, h6 {
     line-height: 1.4;
   }
   .dashboard-card {
-    padding: 14px 16px;
+    padding: 14px 14px;
     border-radius: 10px;
   }
   .sl-kpi-card {
@@ -589,6 +694,12 @@ h1, h2, h3, h4, h5, h6 {
   }
   .sl-kpi-value {
     font-size: 1.45rem;
+  }
+  .sl-report-paper {
+    padding: 16px 14px;
+  }
+  .sl-login-right {
+    padding: 14px 12px 28px;
   }
   .sl-table thead th {
     padding: 8px 10px;
@@ -755,6 +866,17 @@ h1, h2, h3, h4, h5, h6 {
 [data-theme="dark"] .modal-header,
 [data-theme="dark"] .modal-footer {
   border-color: var(--line);
+}
+
+[data-theme="dark"] .table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--ink);
+  --bs-table-border-color: var(--line);
+}
+
+input[type="radio"],
+input[type="checkbox"] {
+  accent-color: var(--blue);
 }
 
 @media print {

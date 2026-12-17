@@ -53,7 +53,52 @@ export interface SubscriberRecord {
   workspaceId: string;
 }
 
-export type ProductType = 'Seafood' | 'Dairy' | 'Confectionery';
+export type ProductType = string;
+
+export type ManufacturingCategory =
+  | 'Frozen Food Manufacturing'
+  | 'Biscuit & Bakery Manufacturing'
+  | 'Processed Meat Manufacturing'
+  | 'Seafood Manufacturing'
+  | 'Ready-to-Eat (RTE) Manufacturing'
+  | 'General SME Food Processing';
+
+export type InventoryMethod = 'FEFO' | 'FIFO';
+
+export interface CustomCcpCheckpoint {
+  key: string;
+  label: string;
+  target: number;
+  limit: number;
+  unit: string;
+  direction: 'gte' | 'lte';
+}
+
+export interface StorageRequirementRule {
+  id: string;
+  zoneName: string;
+  tempRange: string;
+  humidityOrNote: string;
+}
+
+export interface SupplierVerificationConfig {
+  requireHalalCert: boolean;
+  blockExpiredCertOnReceive: boolean;
+  expiryWarningDays: number;
+  requiredChecks: string[];
+}
+
+export interface FactoryConfig {
+  manufacturingCategory: ManufacturingCategory;
+  productTypes: string[];
+  productionProcesses: string[];
+  ccpCheckpoints: CustomCcpCheckpoint[];
+  monitoringParameters: string[];
+  checklists: Record<ComplianceStandard, string[]>;
+  storageRequirements: StorageRequirementRule[];
+  inventoryMethod: InventoryMethod;
+  supplierVerification: SupplierVerificationConfig;
+}
 
 export interface Product {
   id: string;
@@ -96,6 +141,7 @@ export interface MaterialLot {
   unit: string;
   reorderLevel: number;
   inspection: MaterialInspection;
+  customChecks?: { label: string; answer: InspectionAnswer }[];
   decision: MaterialDecision;
   recordedBy: string;
   recordedAt: string;
@@ -172,10 +218,7 @@ export interface Batch {
   createdAt: string;
 }
 
-export type CcpCheckpointKey =
-  | 'pasteurization'
-  | 'cooking_core'
-  | 'chiller_storage';
+export type CcpCheckpointKey = string;
 
 export interface CcpReading {
   id: string; // LOG + 12 hex
@@ -305,6 +348,7 @@ export type PageKey =
   | 'production-performance'
   | 'inventory'
   | 'products'
+  | 'factory-config'
   | 'users';
 
 export interface AppState {
@@ -322,4 +366,5 @@ export interface AppState {
   offlineQueue: OfflineQueueItem[];
   gateTemplates: QualityGateTemplate[];
   qualityReadings: QualityParameterReading[];
+  factoryConfig: FactoryConfig;
 }
