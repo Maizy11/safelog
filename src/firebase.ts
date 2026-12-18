@@ -169,6 +169,34 @@ export async function signInWithGooglePopup(): Promise<FirebaseUser> {
   return cred.user;
 }
 
+export type GoogleSignInErrorKey =
+  | 'googlePopupBlocked'
+  | 'googlePopupClosed'
+  | 'googleUnauthorizedDomain'
+  | 'googleNetworkError'
+  | 'googleActivationFailed';
+
+export function getGoogleSignInErrorKey(error: unknown): GoogleSignInErrorKey {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code: unknown }).code)
+      : '';
+  switch (code) {
+    case 'auth/popup-blocked':
+      return 'googlePopupBlocked';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+    case 'auth/user-cancelled':
+      return 'googlePopupClosed';
+    case 'auth/unauthorized-domain':
+      return 'googleUnauthorizedDomain';
+    case 'auth/network-request-failed':
+      return 'googleNetworkError';
+    default:
+      return 'googleActivationFailed';
+  }
+}
+
 export async function signOutFirebase(): Promise<void> {
   existingWorkspaceRecordIds.clear();
   await signOut(auth);
