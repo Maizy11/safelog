@@ -116,8 +116,15 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     googleTrialNote:
       'Verified via Google Sign-In · Your blank factory workspace saves to the cloud',
     googleActivationFailed:
-      'Google sign-in was cancelled or blocked. Please allow the popup and try again.',
-    creatingWorkspace: 'Creating your blank cloud workspace...',
+    'Google sign-in was cancelled or blocked. Please allow the popup and try again.',
+  googlePopupBlocked:
+    'Your browser blocked the Google sign-in popup. Allow popups for this site and try again.',
+  googlePopupClosed: 'Google sign-in was cancelled before it finished.',
+  googleUnauthorizedDomain:
+    'Google sign-in is not enabled for "{host}". Add this domain in Firebase Console → Authentication → Settings → Authorized domains, then try again.',
+  googleNetworkError:
+    'Could not reach Google sign-in. Check your connection and try again.',
+  creatingWorkspace: 'Creating your blank cloud workspace...',
     signingIn: 'Loading workspace...',
     sampleWorkspaceTag: 'Sample Workspace (Demo)',
     cloudWorkspaceTag: 'Cloud Pilot Workspace',
@@ -625,6 +632,13 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
       'Disahkan melalui Log Masuk Google · Ruang kerja kilang anda disimpan ke awan',
     googleActivationFailed:
       'Log masuk Google dibatalkan atau disekat. Sila benarkan tetingkap timbul dan cuba lagi.',
+  googlePopupBlocked:
+    'Pelayar anda menyekat tetingkap timbul log masuk Google. Benarkan tetingkap timbul untuk laman ini dan cuba lagi.',
+  googlePopupClosed: 'Log masuk Google dibatalkan sebelum selesai.',
+  googleUnauthorizedDomain:
+    'Log masuk Google tidak diaktifkan untuk "{host}". Tambah domain ini di Firebase Console → Authentication → Settings → Authorized domains, kemudian cuba lagi.',
+  googleNetworkError:
+    'Tidak dapat menghubungi log masuk Google. Semak sambungan anda dan cuba lagi.',
     creatingWorkspace: 'Menyediakan ruang kerja awan baharu...',
     signingIn: 'Memuatkan ruang kerja...',
     sampleWorkspaceTag: 'Ruang Kerja Sampel (Demo)',
@@ -1105,6 +1119,11 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     googleSignInBtn: '使用 Google 登录',
     googleTrialNote: '通过 Google 登录验证 · 您的空白工厂工作区将保存至云端',
     googleActivationFailed: 'Google 登录已取消或被拦截，请允许弹窗后重试。',
+  googlePopupBlocked: '浏览器拦截了 Google 登录弹窗，请允许此网站的弹窗后重试。',
+  googlePopupClosed: 'Google 登录在完成前已被取消。',
+  googleUnauthorizedDomain:
+    '域名 "{host}" 未启用 Google 登录。请在 Firebase Console → Authentication → Settings → Authorized domains 中添加此域名后重试。',
+  googleNetworkError: '无法连接 Google 登录，请检查网络后重试。',
     creatingWorkspace: '正在创建您的空白云端工作区...',
     signingIn: '正在加载工作区...',
     sampleWorkspaceTag: '示例工作区 (演示)',

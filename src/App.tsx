@@ -23,6 +23,7 @@ import { TraceabilityPage } from './components/TraceabilityPage';
 import {
   auth,
   createTrialSubscriberAndWorkspace,
+  getGoogleSignInErrorKey,
   getSubscriberProfile,
   isVerifiedAdminUser,
   loadAllSubscribersForAdmin,
@@ -322,6 +323,14 @@ export default function App() {
     [workspaceMode, currentUser?.workspaceId, firebaseUser?.uid]
   );
 
+  const googleSignInErrorMessage = (err: unknown) => {
+    console.error('Google sign-in failed:', err);
+    return tr(lang, getGoogleSignInErrorKey(err)).replace(
+      '{host}',
+      window.location.hostname
+    );
+  };
+
   const pushToast = (text: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev, { id, text }]);
@@ -503,10 +512,10 @@ export default function App() {
         email: fbUser.email || '',
         name: fbUser.displayName || '',
       };
-    } catch {
+    } catch (err) {
       return {
         ok: false,
-        error: tr(lang, 'googleActivationFailed'),
+        error: googleSignInErrorMessage(err),
       };
     } finally {
       setAuthBusy(false);
@@ -581,11 +590,11 @@ export default function App() {
       localStorage.setItem(STORAGE_REMEMBER_KEY, ownerUser.email);
       pushToast(tr(lang, 'pilotCreatedToast'));
       return { ok: true, createdUser: ownerUser };
-    } catch {
+    } catch (err) {
       setPendingConfirmedCloud(false);
       return {
         ok: false,
-        error: tr(lang, 'googleActivationFailed'),
+        error: googleSignInErrorMessage(err),
       };
     } finally {
       setAuthBusy(false);
@@ -630,8 +639,8 @@ export default function App() {
       } else {
         pushToast('Signed-in account is not the platform owner email.');
       }
-    } catch {
-      pushToast(tr(lang, 'googleActivationFailed'));
+    } catch (err) {
+      pushToast(googleSignInErrorMessage(err));
     }
   };
 
