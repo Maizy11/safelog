@@ -22,14 +22,18 @@ import { ToastContainer } from './components/ToastContainer';
 import { TraceabilityPage } from './components/TraceabilityPage';
 import {
   auth,
+  canUseRedirectFallback,
+  consumeGoogleRedirectResult,
   createTrialSubscriberAndWorkspace,
   getGoogleSignInErrorKey,
   getSubscriberProfile,
+  isPopupBlockedError,
   isVerifiedAdminUser,
   loadAllSubscribersForAdmin,
   loadWorkspaceFromFirestore,
   saveWorkspaceRecord,
   signInWithGooglePopup,
+  signInWithGoogleRedirect,
   signOutFirebase,
   updateWorkspaceOfflineFlag,
   WorkspaceRecordKind,
@@ -112,6 +116,8 @@ function loadSampleState(): AppState {
   return createSeedState();
 }
 
+const STORAGE_PENDING_REDIRECT_KEY = 'safelog_pending_google_redirect_v1';
+
 export default function App() {
   const [sampleState, setSampleState] = useState<AppState>(loadSampleState);
   const [cloudState, setCloudState] = useState<AppState | null>(null);
@@ -121,6 +127,13 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [pendingConfirmedCloud, setPendingConfirmedCloud] = useState(false);
+  const [redirectOnboarding, setRedirectOnboarding] = useState<{
+    email: string;
+    name: string;
+  } | null>(null);
+  const [redirectConfirmedUser, setRedirectConfirmedUser] =
+    useState<User | null>(null);
+  const [redirectError, setRedirectError] = useState('');
   const [fatalError, setFatalError] = useState<Error | null>(null);
 
   const [subscribers, setSubscribers] = useState<SubscriberRecord[]>([]);
@@ -263,6 +276,98 @@ export default function App() {
     });
     return unsub;
   }, [pendingConfirmedCloud]);
+
+  // Complete Google Sign-In when returning from a mobile/Vercel redirect fallback
+  useEffect(() => {
+    let active = true;
+    const finishRedirect = async () => {
+      const rawPending = sessionStorage.getItem(STORAGE_PENDING_REDIRECT_KEY);
+      if (rawPending) {
+        sessionStorage.removeItem(STORAGE_PENDING_REDIRECT_KEY);
+      }
+      try {
+        const fbUser = await consumeGoogleRedirectResult();
+        if (!active || !fbUser) return;
+        setFirebaseUser(fbUser);
+        localStorage.removeItem(STORAGE_SESSION_KEY);
+
+        const pending = rawPending ? JSON.parse(rawPending) : null;
+        if (pending?.type === 'signup' && pending.payload) {
+          setPendingConfirmedCloud(true);
+          const existing = await getSubscriberProfile(fbUser.uid);
+          if (!existing) {
+            const p = pending.payload;
+            const { ownerUser } = await createTrialSubscriberAndWorkspace({
+              fbUser,
+              name: p.name,
+              factoryName: p.factoryName,
+              contactEmail: p.email,
+              phone: p.phone,
+              role: p.role,
+              selectedPlan: p.selectedPlan,
+              certifications: p.certifications,
+              referralSource: p.referralSource,
+              quoteNotes: p.quoteNotes,
+            });
+            const certNote =
+              p.certifications && p.certifications.length > 0
+                ? ` · Certs: ${p.certifications.join(', ')}`
+                : '';
+            const refNote = p.referralSource ? ` · Source: ${p.referralSource}` : '';
+            const signupTrail = makeTrail(
+              ownerUser,
+              'Pilot Trial Signup',
+              'Create',
+              ownerUser.id,
+              '—',
+              `${p.factoryName} · ${p.role} · Plan: ${p.selectedPlan}${certNote}${refNote} · 14d trial (${ownerUser.trialStartedAt} to ${ownerUser.trialEndsAt})`
+            );
+            await saveWorkspaceRecord({
+              workspaceId: ownerUser.workspaceId!,
+              ownerId: fbUser.uid,
+              kind: 'auditTrail',
+              recordId: signupTrail.id,
+              status: 'Create',
+              payload: signupTrail,
+            });
+            const blank = createBlankWorkspaceState(ownerUser);
+            blank.auditTrail = [signupTrail];
+            setCloudState(blank);
+            setCloudOwnerId(ownerUser.id);
+            setRememberedEmail(ownerUser.email);
+            localStorage.setItem(STORAGE_REMEMBER_KEY, ownerUser.email);
+            setRedirectConfirmedUser(ownerUser);
+            pushToast(tr(lang, 'pilotCreatedToast'));
+            return;
+          }
+        }
+
+        if (pending?.type === 'connectAdmin') {
+          if (isVerifiedAdminUser(fbUser)) {
+            setActivePage('users');
+            pushToast('Owner Admin connected.');
+          }
+          return;
+        }
+
+        const sub = await getSubscriberProfile(fbUser.uid);
+        if (!sub && !isVerifiedAdminUser(fbUser)) {
+          setRedirectOnboarding({
+            email: fbUser.email || '',
+            name: fbUser.displayName || '',
+          });
+        }
+      } catch (err) {
+        if (!active) return;
+        setPendingConfirmedCloud(false);
+        setRedirectError(googleSignInErrorMessage(err));
+      }
+    };
+    finishRedirect();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const currentUser = useMemo(
     () => state.users.find((u) => u.id === currentUserId) || null,
@@ -513,6 +618,14 @@ export default function App() {
         name: fbUser.displayName || '',
       };
     } catch (err) {
+      if (isPopupBlockedError(err) && canUseRedirectFallback()) {
+        sessionStorage.setItem(
+          STORAGE_PENDING_REDIRECT_KEY,
+          JSON.stringify({ type: 'login' })
+        );
+        await signInWithGoogleRedirect();
+        return { ok: true };
+      }
       return {
         ok: false,
         error: googleSignInErrorMessage(err),
@@ -537,7 +650,22 @@ export default function App() {
     setAuthBusy(true);
     setPendingConfirmedCloud(true);
     try {
-      const fbUser = auth.currentUser || (await signInWithGooglePopup());
+      let fbUser = auth.currentUser;
+      if (!fbUser) {
+        try {
+          fbUser = await signInWithGooglePopup();
+        } catch (popupErr) {
+          if (isPopupBlockedError(popupErr) && canUseRedirectFallback()) {
+            sessionStorage.setItem(
+              STORAGE_PENDING_REDIRECT_KEY,
+              JSON.stringify({ type: 'signup', payload })
+            );
+            await signInWithGoogleRedirect();
+            return { ok: true };
+          }
+          throw popupErr;
+        }
+      }
       setFirebaseUser(fbUser);
       localStorage.removeItem(STORAGE_SESSION_KEY);
 
@@ -640,6 +768,14 @@ export default function App() {
         pushToast('Signed-in account is not the platform owner email.');
       }
     } catch (err) {
+      if (isPopupBlockedError(err) && canUseRedirectFallback()) {
+        sessionStorage.setItem(
+          STORAGE_PENDING_REDIRECT_KEY,
+          JSON.stringify({ type: 'connectAdmin' })
+        );
+        await signInWithGoogleRedirect();
+        return;
+      }
       pushToast(googleSignInErrorMessage(err));
     }
   };
@@ -1522,6 +1658,9 @@ export default function App() {
           onExploreDemoFromConfirm={(_user) => handleSwitchToDemo()}
           rememberedEmail={rememberedEmail}
           authBusy={authBusy}
+          redirectOnboarding={redirectOnboarding}
+          redirectConfirmedUser={redirectConfirmedUser}
+          redirectError={redirectError}
         />
         <ToastContainer
           toasts={toasts}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ROLE_MANUALS, tr } from '../i18n';
 import { Language, PlanTier, ThemeMode, User, UserRole } from '../types';
 import { SafeLogLogo } from './SafeLogLogo';
@@ -33,6 +33,9 @@ interface LoginPageProps {
   onExploreDemoFromConfirm: (user: User) => void;
   rememberedEmail: string;
   authBusy: boolean;
+  redirectOnboarding?: { email: string; name: string } | null;
+  redirectConfirmedUser?: User | null;
+  redirectError?: string;
 }
 
 const CERTIFICATION_OPTIONS = [
@@ -55,7 +58,6 @@ const REFERRAL_SOURCES = [
   'Facebook',
   'Instagram',
   'TikTok',
-  'Other',
 ] as const;
 
 export const LoginPage: React.FC<LoginPageProps> = ({
@@ -72,6 +74,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   onExploreDemoFromConfirm,
   rememberedEmail,
   authBusy,
+  redirectOnboarding,
+  redirectConfirmedUser,
+  redirectError,
 }) => {
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [confirmedUser, setConfirmedUser] = useState<User | null>(null);
@@ -102,6 +107,32 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [manualRole, setManualRole] = useState<
     'admin' | 'qa' | 'prod' | 'audit' | null
   >(null);
+
+  useEffect(() => {
+    if (redirectConfirmedUser) {
+      setConfirmedUser(redirectConfirmedUser);
+    }
+  }, [redirectConfirmedUser]);
+
+  useEffect(() => {
+    if (redirectOnboarding) {
+      setAuthMode('signup');
+      if (redirectOnboarding.email) {
+        setSignupEmail(redirectOnboarding.email);
+      }
+      if (redirectOnboarding.name) {
+        setFullName(redirectOnboarding.name);
+        setNameManuallyEdited(true);
+      }
+    }
+  }, [redirectOnboarding]);
+
+  useEffect(() => {
+    if (redirectError) {
+      setErrorMsg(redirectError);
+      setSignupError(redirectError);
+    }
+  }, [redirectError]);
 
   const handleUseDemo = (email: string, pass: string) => {
     setConfirmedUser(null);

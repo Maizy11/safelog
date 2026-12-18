@@ -1,8 +1,10 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   User as FirebaseUser,
 } from 'firebase/auth';
@@ -46,8 +48,14 @@ import {
 } from './types';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'maizurah_maizurah_bi24@iluv.ums.edu.my';
+const VERCEL_PROD_HOST = 'safelog-nine.vercel.app';
+const isVercelProd =
+  typeof window !== 'undefined' &&
+  window.location.hostname === VERCEL_PROD_HOST;
 
-const app = initializeApp(firebaseConfig);
+const app = initializeApp(
+  isVercelProd ? { ...firebaseConfig, authDomain: VERCEL_PROD_HOST } : firebaseConfig
+);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
@@ -167,6 +175,33 @@ export function isVerifiedAdminUser(fbUser: FirebaseUser | null): boolean {
 export async function signInWithGooglePopup(): Promise<FirebaseUser> {
   const cred = await signInWithPopup(auth, googleProvider);
   return cred.user;
+}
+
+export function canUseRedirectFallback(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return (
+    window.self === window.top &&
+    (host === VERCEL_PROD_HOST || host.endsWith('.vercel.app'))
+  );
+}
+
+export function isPopupBlockedError(error: unknown): boolean {
+  return (
+    error !== null &&
+    typeof error === 'object' &&
+    'code' in error &&
+    String((error as { code: unknown }).code) === 'auth/popup-blocked'
+  );
+}
+
+export async function signInWithGoogleRedirect(): Promise<void> {
+  await signInWithRedirect(auth, googleProvider);
+}
+
+export async function consumeGoogleRedirectResult(): Promise<FirebaseUser | null> {
+  const result = await getRedirectResult(auth);
+  return result?.user || null;
 }
 
 export type GoogleSignInErrorKey =
