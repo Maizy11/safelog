@@ -444,6 +444,45 @@ function parseWorkspaceMember(
   };
 }
 
+export async function ensureWorkspaceExists(params: {
+  workspaceId: string;
+  ownerUid: string;
+  factoryName: string;
+}): Promise<void> {
+  const wsId = sanitizeId(params.workspaceId);
+  const ownerUid = sanitizeId(params.ownerUid);
+  if (wsId !== ownerUid) return;
+  const wsRef = doc(db, 'workspaces', wsId);
+  try {
+    const snap = await getDoc(wsRef);
+    if (!snap.exists()) {
+      await setDoc(wsRef, {
+        ownerId: ownerUid,
+        factoryName: params.factoryName.trim().slice(0, 160) || 'SafeLog Platform HQ',
+        selectedPlan: 'Pro RM450',
+        offlineMode: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `workspaces/${wsId}`);
+  }
+}
+
+export async function loadAdminWorkspaceOrBlank(adminUser: User): Promise<AppState> {
+  const wsId = sanitizeId(adminUser.workspaceId || adminUser.uid || adminUser.id);
+  try {
+    const snap = await getDoc(doc(db, 'workspaces', wsId));
+    if (snap.exists()) {
+      return loadWorkspaceFromFirestore(wsId, adminUser);
+    }
+  } catch {
+    // Fallback to blank Platform HQ state if workspace doc cannot be checked yet
+  }
+  return createBlankWorkspaceState(adminUser);
+}
+
 export async function createWorkspaceInvite(params: {
   workspaceId: string;
   factoryName: string;
@@ -452,6 +491,11 @@ export async function createWorkspaceInvite(params: {
   email: string;
   role: UserRole;
 }): Promise<WorkspaceInvite> {
+  await ensureWorkspaceExists({
+    workspaceId: params.workspaceId,
+    ownerUid: params.invitedBy,
+    factoryName: params.factoryName,
+  });
   const id = sanitizeId(
     `INV-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
   );

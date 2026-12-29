@@ -35,6 +35,7 @@ import {
   getWorkspaceMemberProfile,
   isPopupBlockedError,
   isVerifiedAdminUser,
+  loadAdminWorkspaceOrBlank,
   loadAllSubscribersForAdmin,
   loadWorkspaceFromFirestore,
   saveWorkspaceRecord,
@@ -364,7 +365,8 @@ export default function App() {
                 factoryName: 'SafeLog Platform HQ',
                 isWorkspaceOwner: true,
               };
-              setCloudState(createBlankWorkspaceState(adminUser));
+              const loadedAdmin = await loadAdminWorkspaceOrBlank(adminUser);
+              setCloudState(loadedAdmin);
               setCloudOwnerId(adminUser.id);
               setWorkspaceMode('cloud');
               setCurrentUserId(adminUser.id);
@@ -757,7 +759,8 @@ export default function App() {
           factoryName: 'SafeLog Platform HQ',
           isWorkspaceOwner: true,
         };
-        setCloudState(createBlankWorkspaceState(adminUser));
+        const loadedAdmin = await loadAdminWorkspaceOrBlank(adminUser);
+        setCloudState(loadedAdmin);
         setCloudOwnerId(adminUser.id);
         setWorkspaceMode('cloud');
         setCurrentUserId(adminUser.id);
@@ -891,7 +894,8 @@ export default function App() {
           factoryName: 'SafeLog Platform HQ',
           isWorkspaceOwner: true,
         };
-        setCloudState(createBlankWorkspaceState(adminUser));
+        const loadedAdmin = await loadAdminWorkspaceOrBlank(adminUser);
+        setCloudState(loadedAdmin);
         setCloudOwnerId(adminUser.id);
         setWorkspaceMode('cloud');
         setCurrentUserId(adminUser.id);
@@ -1777,7 +1781,8 @@ export default function App() {
             `Invite created for ${invite.email} — they can now sign in with Google or verified Email/Password.`
           );
         })
-        .catch(() => {
+        .catch((err) => {
+          console.error('Invite creation failed:', err);
           pushToast('Could not create invite. Check your workspace owner permissions.');
         });
       return;

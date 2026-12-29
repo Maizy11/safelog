@@ -364,8 +364,8 @@ service cloud.firestore {
       allow get: if isVerifiedSignedIn() &&
         isValidId(workspaceId) &&
         (
-          existing().ownerId == request.auth.uid ||
           isAdmin() ||
+          existing().ownerId == request.auth.uid ||
           isActiveWorkspaceMember(workspaceId)
         );
 
