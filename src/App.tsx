@@ -1097,10 +1097,15 @@ export default function App() {
   // Offline toggle & automatic deduplicated sync
   const handleToggleOfflineMode = (nextOffline: boolean) => {
     if (!currentUser) return;
-    if (workspaceMode === 'cloud' && currentUser.workspaceId) {
+    if (
+      workspaceMode === 'cloud' &&
+      currentUser.isWorkspaceOwner &&
+      currentUser.workspaceId &&
+      currentUser.factoryName !== 'SafeLog Platform HQ'
+    ) {
       updateWorkspaceOfflineFlag(currentUser.workspaceId, nextOffline).catch(
         (err) =>
-          setFatalError(err instanceof Error ? err : new Error(String(err)))
+          console.warn('Could not sync offline flag to workspace:', err)
       );
     }
     if (!nextOffline && state.offlineQueue.length > 0) {
