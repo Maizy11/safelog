@@ -39,9 +39,34 @@ export interface User {
   certifications?: string[];
   referralSource?: string;
   quoteNotes?: string;
+  inviteId?: string;
+  isPendingInvite?: boolean;
+  isWorkspaceOwner?: boolean;
 }
 
 export type WorkspaceMode = 'sample' | 'cloud';
+
+export interface WorkspaceInvite {
+  id: string;
+  workspaceId: string;
+  factoryName: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  status: 'Pending' | 'Accepted' | 'Revoked';
+  invitedBy: string;
+  acceptedBy: string;
+}
+
+export interface WorkspaceMember {
+  uid: string;
+  workspaceId: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  status: UserStatus;
+  inviteId: string;
+}
 
 export interface SubscriberRecord {
   uid: string;

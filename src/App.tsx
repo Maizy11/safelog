@@ -21,20 +21,28 @@ import { SuppliersPage } from './components/SuppliersPage';
 import { ToastContainer } from './components/ToastContainer';
 import { TraceabilityPage } from './components/TraceabilityPage';
 import {
+  acceptWorkspaceInvite,
   auth,
   canUseRedirectFallback,
   consumeGoogleRedirectResult,
   createTrialSubscriberAndWorkspace,
+  createWorkspaceInvite,
+  findAcceptedInvitesForEmail,
+  findPendingInviteForEmail,
   getGoogleSignInErrorKey,
   getSubscriberProfile,
+  getWorkspaceMemberProfile,
   isPopupBlockedError,
   isVerifiedAdminUser,
   loadAllSubscribersForAdmin,
   loadWorkspaceFromFirestore,
   saveWorkspaceRecord,
+  signInWithFirebaseEmail,
   signInWithGooglePopup,
   signInWithGoogleRedirect,
   signOutFirebase,
+  updateWorkspaceInvite,
+  updateWorkspaceMember,
   updateWorkspaceOfflineFlag,
   WorkspaceRecordKind,
 } from './firebase';
@@ -117,6 +125,80 @@ function loadSampleState(): AppState {
 }
 
 const STORAGE_PENDING_REDIRECT_KEY = 'safelog_pending_google_redirect_v1';
+
+type MemberAccessResult =
+  | { status: 'member'; user: User }
+  | { status: 'deactivated'; factoryName: string }
+  | { status: 'none' };
+
+async function resolveCloudMemberAccess(
+  fbUser: FirebaseUser
+): Promise<MemberAccessResult> {
+  const email = (fbUser.email || '').trim().toLowerCase();
+  if (!email || !fbUser.emailVerified) {
+    return { status: 'none' };
+  }
+
+  // First check if user already belongs to a workspace via an accepted invite
+  const acceptedInvites = await findAcceptedInvitesForEmail(email);
+  let deactivatedFactory = '';
+  for (const inv of acceptedInvites) {
+    const member = await getWorkspaceMemberProfile(inv.workspaceId, fbUser.uid);
+    if (!member) continue;
+    if (member.status === 'Active') {
+      return {
+        status: 'member',
+        user: {
+          id: member.uid,
+          uid: member.uid,
+          workspaceId: member.workspaceId,
+          workspaceMode: 'cloud',
+          name: member.name,
+          email: member.email,
+          password: '',
+          role: member.role,
+          status: member.status,
+          failedAttempts: 0,
+          factoryName: inv.factoryName || undefined,
+          inviteId: member.inviteId,
+          isPendingInvite: false,
+          isWorkspaceOwner: false,
+        },
+      };
+    }
+    deactivatedFactory = inv.factoryName || 'this factory workspace';
+  }
+
+  // Otherwise check for a pending invite and atomically accept it
+  const pendingInvite = await findPendingInviteForEmail(email);
+  if (pendingInvite) {
+    const member = await acceptWorkspaceInvite(fbUser, pendingInvite);
+    return {
+      status: 'member',
+      user: {
+        id: member.uid,
+        uid: member.uid,
+        workspaceId: member.workspaceId,
+        workspaceMode: 'cloud',
+        name: member.name,
+        email: member.email,
+        password: '',
+        role: member.role,
+        status: member.status,
+        failedAttempts: 0,
+        factoryName: pendingInvite.factoryName || undefined,
+        inviteId: member.inviteId,
+        isPendingInvite: false,
+        isWorkspaceOwner: false,
+      },
+    };
+  }
+
+  if (deactivatedFactory) {
+    return { status: 'deactivated', factoryName: deactivatedFactory };
+  }
+  return { status: 'none' };
+}
 
 export default function App() {
   const [sampleState, setSampleState] = useState<AppState>(loadSampleState);
@@ -239,6 +321,7 @@ export default function App() {
               certifications: sub.certifications,
               referralSource: sub.referralSource,
               quoteNotes: sub.quoteNotes,
+              isWorkspaceOwner: true,
             };
             const loaded = await loadWorkspaceFromFirestore(
               sub.workspaceId,
@@ -248,24 +331,43 @@ export default function App() {
             setCloudOwnerId(ownerUser.id);
             setWorkspaceMode('cloud');
             setCurrentUserId(ownerUser.id);
-          } else if (isVerifiedAdminUser(fbUser)) {
-            const adminUser: User = {
-              id: fbUser.uid,
-              uid: fbUser.uid,
-              workspaceId: fbUser.uid,
-              workspaceMode: 'cloud',
-              name: fbUser.displayName || 'SafeLog Owner Admin',
-              email: fbUser.email || '',
-              password: '',
-              role: 'Admin',
-              status: 'Active',
-              failedAttempts: 0,
-              factoryName: 'SafeLog Platform HQ',
-            };
-            setCloudState(createBlankWorkspaceState(adminUser));
-            setCloudOwnerId(adminUser.id);
-            setWorkspaceMode('cloud');
-            setCurrentUserId(adminUser.id);
+          } else {
+            const memberAccess = await resolveCloudMemberAccess(fbUser);
+            if (memberAccess.status === 'member') {
+              const memberUser = memberAccess.user;
+              const loaded = await loadWorkspaceFromFirestore(
+                memberUser.workspaceId!,
+                memberUser
+              );
+              setCloudState(loaded);
+              setCloudOwnerId(memberUser.id);
+              setWorkspaceMode('cloud');
+              setCurrentUserId(memberUser.id);
+            } else if (memberAccess.status === 'deactivated') {
+              await signOutFirebase();
+              setRedirectError(
+                `Your access to ${memberAccess.factoryName} has been deactivated by the workspace owner.`
+              );
+            } else if (isVerifiedAdminUser(fbUser)) {
+              const adminUser: User = {
+                id: fbUser.uid,
+                uid: fbUser.uid,
+                workspaceId: fbUser.uid,
+                workspaceMode: 'cloud',
+                name: fbUser.displayName || 'SafeLog Owner Admin',
+                email: fbUser.email || '',
+                password: '',
+                role: 'Admin',
+                status: 'Active',
+                failedAttempts: 0,
+                factoryName: 'SafeLog Platform HQ',
+                isWorkspaceOwner: true,
+              };
+              setCloudState(createBlankWorkspaceState(adminUser));
+              setCloudOwnerId(adminUser.id);
+              setWorkspaceMode('cloud');
+              setCurrentUserId(adminUser.id);
+            }
           }
         } catch (err) {
           setFatalError(
@@ -351,11 +453,31 @@ export default function App() {
         }
 
         const sub = await getSubscriberProfile(fbUser.uid);
-        if (!sub && !isVerifiedAdminUser(fbUser)) {
-          setRedirectOnboarding({
-            email: fbUser.email || '',
-            name: fbUser.displayName || '',
-          });
+        if (!sub) {
+          const memberAccess = await resolveCloudMemberAccess(fbUser);
+          if (memberAccess.status === 'member') {
+            const memberUser = memberAccess.user;
+            const loaded = await loadWorkspaceFromFirestore(
+              memberUser.workspaceId!,
+              memberUser
+            );
+            setCloudState(loaded);
+            setCloudOwnerId(memberUser.id);
+            setWorkspaceMode('cloud');
+            setCurrentUserId(memberUser.id);
+            setActivePage('dashboard');
+            pushToast(`Joined ${memberUser.factoryName || 'workspace'} as ${memberUser.role}.`);
+          } else if (memberAccess.status === 'deactivated') {
+            await signOutFirebase();
+            setRedirectError(
+              `Your access to ${memberAccess.factoryName} has been deactivated by the workspace owner.`
+            );
+          } else if (!isVerifiedAdminUser(fbUser)) {
+            setRedirectOnboarding({
+              email: fbUser.email || '',
+              name: fbUser.displayName || '',
+            });
+          }
         }
       } catch (err) {
         if (!active) return;
@@ -422,6 +544,11 @@ export default function App() {
         status,
         payload,
       }).catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes('permission-denied') || msg.includes('PERMISSION_DENIED') || msg.includes('Missing or insufficient permissions')) {
+          pushToast('Blocked by server security rules: your role cannot modify this record.');
+          return;
+        }
         setFatalError(err instanceof Error ? err : new Error(String(err)));
       });
     },
@@ -575,6 +702,7 @@ export default function App() {
           certifications: sub.certifications,
           referralSource: sub.referralSource,
           quoteNotes: sub.quoteNotes,
+          isWorkspaceOwner: true,
         };
         const loaded = await loadWorkspaceFromFirestore(
           sub.workspaceId,
@@ -586,6 +714,29 @@ export default function App() {
         setCurrentUserId(ownerUser.id);
         setActivePage('dashboard');
         return { ok: true };
+      }
+
+      const memberAccess = await resolveCloudMemberAccess(fbUser);
+      if (memberAccess.status === 'member') {
+        const memberUser = memberAccess.user;
+        const loaded = await loadWorkspaceFromFirestore(
+          memberUser.workspaceId!,
+          memberUser
+        );
+        setCloudState(loaded);
+        setCloudOwnerId(memberUser.id);
+        setWorkspaceMode('cloud');
+        setCurrentUserId(memberUser.id);
+        setActivePage('dashboard');
+        pushToast(`Joined ${memberUser.factoryName || 'workspace'} as ${memberUser.role}.`);
+        return { ok: true };
+      }
+      if (memberAccess.status === 'deactivated') {
+        await signOutFirebase();
+        return {
+          ok: false,
+          error: `Your access to ${memberAccess.factoryName} has been deactivated by the workspace owner.`,
+        };
       }
 
       if (isVerifiedAdminUser(fbUser)) {
@@ -601,6 +752,7 @@ export default function App() {
           status: 'Active',
           failedAttempts: 0,
           factoryName: 'SafeLog Platform HQ',
+          isWorkspaceOwner: true,
         };
         setCloudState(createBlankWorkspaceState(adminUser));
         setCloudOwnerId(adminUser.id);
@@ -630,6 +782,152 @@ export default function App() {
         ok: false,
         error: googleSignInErrorMessage(err),
       };
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  // Cloud Email/Password Sign-In (requires Email/Password enabled in Firebase Console)
+  const handleFirebaseEmailLogin = async (
+    email: string,
+    password: string
+  ): Promise<{
+    ok: boolean;
+    needsOnboarding?: boolean;
+    email?: string;
+    name?: string;
+    error?: string;
+  }> => {
+    setAuthBusy(true);
+    try {
+      const { user: fbUser, needsVerification } = await signInWithFirebaseEmail(
+        email.trim(),
+        password
+      );
+      if (needsVerification) {
+        return {
+          ok: false,
+          error:
+            'Please verify your email first — we sent a verification link to your inbox. After clicking it, sign in again.',
+        };
+      }
+      setFirebaseUser(fbUser);
+      localStorage.removeItem(STORAGE_SESSION_KEY);
+
+      const sub = await getSubscriberProfile(fbUser.uid);
+      if (sub) {
+        const ownerUser: User = {
+          id: sub.uid,
+          uid: sub.uid,
+          workspaceId: sub.workspaceId,
+          workspaceMode: 'cloud',
+          name: sub.name,
+          email: sub.email,
+          password: '',
+          role: sub.role,
+          status: 'Active',
+          failedAttempts: 0,
+          factoryName: sub.factoryName,
+          phone: sub.phone || undefined,
+          selectedPlan: sub.selectedPlan,
+          trialStartedAt: sub.trialStartedAt,
+          trialEndsAt: sub.trialEndsAt,
+          commitmentConfirmed: true,
+          certifications: sub.certifications,
+          referralSource: sub.referralSource,
+          quoteNotes: sub.quoteNotes,
+          isWorkspaceOwner: true,
+        };
+        const loaded = await loadWorkspaceFromFirestore(
+          sub.workspaceId,
+          ownerUser
+        );
+        setCloudState(loaded);
+        setCloudOwnerId(ownerUser.id);
+        setWorkspaceMode('cloud');
+        setCurrentUserId(ownerUser.id);
+        setActivePage('dashboard');
+        return { ok: true };
+      }
+
+      const memberAccess = await resolveCloudMemberAccess(fbUser);
+      if (memberAccess.status === 'member') {
+        const memberUser = memberAccess.user;
+        const loaded = await loadWorkspaceFromFirestore(
+          memberUser.workspaceId!,
+          memberUser
+        );
+        setCloudState(loaded);
+        setCloudOwnerId(memberUser.id);
+        setWorkspaceMode('cloud');
+        setCurrentUserId(memberUser.id);
+        setActivePage('dashboard');
+        pushToast(`Joined ${memberUser.factoryName || 'workspace'} as ${memberUser.role}.`);
+        return { ok: true };
+      }
+      if (memberAccess.status === 'deactivated') {
+        await signOutFirebase();
+        return {
+          ok: false,
+          error: `Your access to ${memberAccess.factoryName} has been deactivated by the workspace owner.`,
+        };
+      }
+
+      if (isVerifiedAdminUser(fbUser)) {
+        const adminUser: User = {
+          id: fbUser.uid,
+          uid: fbUser.uid,
+          workspaceId: fbUser.uid,
+          workspaceMode: 'cloud',
+          name: fbUser.displayName || 'SafeLog Platform Admin',
+          email: fbUser.email || '',
+          password: '',
+          role: 'Admin',
+          status: 'Active',
+          failedAttempts: 0,
+          factoryName: 'SafeLog Platform HQ',
+          isWorkspaceOwner: true,
+        };
+        setCloudState(createBlankWorkspaceState(adminUser));
+        setCloudOwnerId(adminUser.id);
+        setWorkspaceMode('cloud');
+        setCurrentUserId(adminUser.id);
+        setActivePage('users');
+        return { ok: true };
+      }
+
+      return {
+        ok: true,
+        needsOnboarding: true,
+        email: fbUser.email || '',
+        name: fbUser.displayName || '',
+      };
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : '';
+      if (code === 'auth/operation-not-allowed') {
+        return {
+          ok: false,
+          error:
+            'Email/Password login is not enabled yet in Firebase Console. Enable it under Authentication → Sign-in method, or click Sign in with Google.',
+        };
+      }
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/user-not-found' ||
+        code === 'auth/wrong-password'
+      ) {
+        return { ok: false, error: tr(lang, 'invalidCredentials') };
+      }
+      if (code === 'auth/too-many-requests') {
+        return {
+          ok: false,
+          error: 'Too many failed attempts. Please wait a moment or use Google Sign-In.',
+        };
+      }
+      return { ok: false, error: googleSignInErrorMessage(err) };
     } finally {
       setAuthBusy(false);
     }
@@ -763,9 +1061,9 @@ export default function App() {
       setFirebaseUser(fbUser);
       if (isVerifiedAdminUser(fbUser)) {
         await refreshSubscribers();
-        pushToast('Owner Admin connected.');
+        pushToast('Platform Admin connected.');
       } else {
-        pushToast('Signed-in account is not the platform owner email.');
+        pushToast('Signed-in account is not an authorized platform admin email.');
       }
     } catch (err) {
       if (isPopupBlockedError(err) && canUseRedirectFallback()) {
@@ -1383,6 +1681,60 @@ export default function App() {
 
   const handleAddUser = (u: Omit<User, 'id' | 'failedAttempts'>) => {
     if (!currentUser) return;
+    if (workspaceMode === 'cloud' && firebaseUser && currentUser.workspaceId) {
+      if (!currentUser.isWorkspaceOwner) {
+        pushToast('Only the workspace owner can invite new team members.');
+        return;
+      }
+      const normalizedEmail = u.email.trim().toLowerCase();
+      createWorkspaceInvite({
+        workspaceId: currentUser.workspaceId,
+        factoryName: currentUser.factoryName || 'SafeLog Factory',
+        invitedBy: firebaseUser.uid,
+        name: u.name.trim(),
+        email: normalizedEmail,
+        role: u.role,
+      })
+        .then((invite) => {
+          const rec: User = {
+            id: invite.id,
+            workspaceId: invite.workspaceId,
+            workspaceMode: 'cloud',
+            name: invite.name,
+            email: invite.email,
+            password: '',
+            role: invite.role,
+            status: 'Active',
+            failedAttempts: 0,
+            factoryName: invite.factoryName,
+            inviteId: invite.id,
+            isPendingInvite: true,
+            isWorkspaceOwner: false,
+          };
+          const trl = makeTrail(
+            currentUser,
+            'Users',
+            'Create',
+            invite.id,
+            '—',
+            `Invited ${invite.email} (${invite.role})`
+          );
+          setActiveState((prev) => ({
+            ...prev,
+            users: [...prev.users, rec],
+            auditTrail: [trl, ...prev.auditTrail],
+          }));
+          persistCloudRecord('auditTrail', trl.id, trl, 'Create');
+          pushToast(
+            `Invite created for ${invite.email} — they can now sign in with Google or verified Email/Password.`
+          );
+        })
+        .catch(() => {
+          pushToast('Could not create invite. Check your workspace owner permissions.');
+        });
+      return;
+    }
+
     const id = generateGenericId('USR-');
     const rec: User = { id, ...u, failedAttempts: 0 };
     const trl = makeTrail(
@@ -1398,15 +1750,64 @@ export default function App() {
       users: [...prev.users, rec],
       auditTrail: [trl, ...prev.auditTrail],
     }));
-    persistCloudRecord('workspaceUser', rec.id, rec, rec.status);
-    persistCloudRecord('auditTrail', trl.id, trl, 'Create');
     pushToast(`${u.name} added.`);
   };
 
   const handleUpdateUserRole = (id: string, role: UserRole) => {
     if (!currentUser) return;
     const target = state.users.find((u) => u.id === id);
-    const old = target?.role || '—';
+    if (!target) return;
+
+    if (workspaceMode === 'cloud' && firebaseUser && currentUser.workspaceId) {
+      if (!currentUser.isWorkspaceOwner || target.isWorkspaceOwner) {
+        pushToast('Workspace owner role cannot be modified here.');
+        return;
+      }
+      const old = target.role;
+      const updateOp =
+        target.isPendingInvite && target.inviteId
+          ? updateWorkspaceInvite({
+              inviteId: target.inviteId,
+              role,
+              name: target.name,
+              status: target.status === 'Active' ? 'Pending' : 'Revoked',
+            })
+          : target.uid && target.uid !== target.workspaceId
+          ? updateWorkspaceMember({
+              workspaceId: currentUser.workspaceId,
+              memberUid: target.uid,
+              role,
+              status: target.status,
+              name: target.name,
+            })
+          : null;
+
+      if (!updateOp) return;
+      updateOp
+        .then(() => {
+          const trl = makeTrail(
+            currentUser,
+            'Users',
+            'Update',
+            id,
+            `Role: ${old}`,
+            `Role: ${role}`
+          );
+          setActiveState((prev) => ({
+            ...prev,
+            users: prev.users.map((u) => (u.id === id ? { ...u, role } : u)),
+            auditTrail: [trl, ...prev.auditTrail],
+          }));
+          persistCloudRecord('auditTrail', trl.id, trl, 'Update');
+          pushToast(`${target.name}: ${role}`);
+        })
+        .catch(() => {
+          pushToast('Could not update role in Firestore.');
+        });
+      return;
+    }
+
+    const old = target.role;
     const trl = makeTrail(
       currentUser,
       'Users',
@@ -1420,22 +1821,71 @@ export default function App() {
       users: prev.users.map((u) => (u.id === id ? { ...u, role } : u)),
       auditTrail: [trl, ...prev.auditTrail],
     }));
-    if (target) {
-      persistCloudRecord(
-        'workspaceUser',
-        id,
-        { ...target, role },
-        target.status
-      );
-    }
-    persistCloudRecord('auditTrail', trl.id, trl, 'Update');
   };
 
   const handleUpdateUserStatus = (id: string, status: UserStatus) => {
     if (!currentUser) return;
     const target = state.users.find((u) => u.id === id);
-    const old = target?.status || '—';
-    const nextFailed = status === 'Active' ? 0 : target?.failedAttempts || 0;
+    if (!target) return;
+
+    if (workspaceMode === 'cloud' && firebaseUser && currentUser.workspaceId) {
+      if (!currentUser.isWorkspaceOwner || target.isWorkspaceOwner) {
+        pushToast('Workspace owner cannot be deactivated.');
+        return;
+      }
+      const old = target.status;
+      const updateOp =
+        target.isPendingInvite && target.inviteId
+          ? updateWorkspaceInvite({
+              inviteId: target.inviteId,
+              role: target.role,
+              name: target.name,
+              status: status === 'Active' ? 'Pending' : 'Revoked',
+            })
+          : target.uid && target.uid !== target.workspaceId
+          ? updateWorkspaceMember({
+              workspaceId: currentUser.workspaceId,
+              memberUid: target.uid,
+              role: target.role,
+              status,
+              name: target.name,
+            })
+          : null;
+
+      if (!updateOp) return;
+      updateOp
+        .then(() => {
+          const trl = makeTrail(
+            currentUser,
+            'Users',
+            old === 'Locked' && status === 'Active' ? 'Unlock' : 'Update',
+            id,
+            `Status: ${old}`,
+            `Status: ${status}`
+          );
+          setActiveState((prev) => ({
+            ...prev,
+            users: prev.users.map((u) =>
+              u.id === id
+                ? {
+                    ...u,
+                    status,
+                    failedAttempts: status === 'Active' ? 0 : u.failedAttempts,
+                  }
+                : u
+            ),
+            auditTrail: [trl, ...prev.auditTrail],
+          }));
+          persistCloudRecord('auditTrail', trl.id, trl, 'Update');
+          pushToast(`${target.name}: ${tr(lang, status)}`);
+        })
+        .catch(() => {
+          pushToast('Could not update member status in Firestore.');
+        });
+      return;
+    }
+
+    const old = target.status;
     const trl = makeTrail(
       currentUser,
       'Users',
@@ -1457,16 +1907,7 @@ export default function App() {
       ),
       auditTrail: [trl, ...prev.auditTrail],
     }));
-    if (target) {
-      persistCloudRecord(
-        'workspaceUser',
-        id,
-        { ...target, status, failedAttempts: nextFailed },
-        status
-      );
-    }
-    persistCloudRecord('auditTrail', trl.id, trl, 'Update');
-    pushToast(`${target?.name || id}: ${tr(lang, status)}`);
+    pushToast(`${target.name}: ${tr(lang, status)}`);
   };
 
   const handleSaveGateEvaluation = (
@@ -1653,6 +2094,7 @@ export default function App() {
           onLoginSuccess={handleLoginSuccess}
           onFailedAttempt={handleFailedAttempt}
           onGoogleLogin={handleGoogleLogin}
+          onFirebaseEmailLogin={handleFirebaseEmailLogin}
           onCreateCloudPilot={handleCreateCloudPilot}
           onEnterConfirmedWorkspace={handleEnterConfirmedWorkspace}
           onExploreDemoFromConfirm={(_user) => handleSwitchToDemo()}

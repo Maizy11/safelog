@@ -238,6 +238,8 @@ export const UsersPage: React.FC<UsersPageProps> = ({
   onConnectOwnerGoogle,
 }) => {
   const isAdmin = canManageUsers(user.role);
+  const isCloudMode = user.workspaceMode === 'cloud';
+  const canManageCloudTeam = !isCloudMode || Boolean(user.isWorkspaceOwner);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('Demo@1234');
@@ -259,14 +261,14 @@ export const UsersPage: React.FC<UsersPageProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErr('');
-    if (!name.trim() || !email.trim() || !password.trim()) {
+    if (!name.trim() || !email.trim() || (!isCloudMode && !password.trim())) {
       setErr(tr(lang, 'requiredField'));
       return;
     }
     onAddUser({
       name: name.trim(),
       email: email.trim().toLowerCase(),
-      password: password.trim(),
+      password: isCloudMode ? '' : password.trim(),
       role,
       status: 'Active',
     });
@@ -534,66 +536,82 @@ export const UsersPage: React.FC<UsersPageProps> = ({
           mobileTab !== 'form' ? 'd-none d-md-block' : ''
         }`}
       >
-        <form onSubmit={handleSubmit} noValidate>
-          <h5 className="mb-3">{tr(lang, 'addUser')}</h5>
-          {err && <div className="sl-alert sl-alert-danger mb-3">{err}</div>}
-          <div className="row g-3 align-items-end">
-            <div className="col-12 col-md-6 col-lg-3">
-              <label className="form-label fw-medium">
-                {tr(lang, 'fullNameLabel')}
-              </label>
-              <input
-                type="text"
-                className="form-control"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </div>
-            <div className="col-12 col-md-6 col-lg-3">
-              <label className="form-label fw-medium">
-                {tr(lang, 'emailLabel')}
-              </label>
-              <input
-                type="email"
-                className="form-control"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-            <div className="col-6 col-md-4 col-lg-2">
-              <label className="form-label fw-medium">
-                {tr(lang, 'passwordLabel')}
-              </label>
-              <input
-                type="text"
-                className="form-control mono"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-            <div className="col-6 col-md-4 col-lg-2">
-              <label className="form-label fw-medium">
-                {tr(lang, 'roleLabel')}
-              </label>
-              <select
-                className="form-select"
-                value={role}
-                onChange={(e) => setRole(e.target.value as UserRole)}
-              >
-                {roles.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="col-12 col-md-4 col-lg-2">
-              <button type="submit" className="btn btn-primary w-100">
-                {tr(lang, 'save')}
-              </button>
-            </div>
+        {!canManageCloudTeam ? (
+          <div className="sl-alert sl-alert-info mb-0">
+            <i className="bi bi-shield-lock me-2" />
+            Only the workspace owner can invite team members or change cloud roles.
           </div>
-        </form>
+        ) : (
+          <form onSubmit={handleSubmit} noValidate>
+            <h5 className="mb-1">
+              {isCloudMode ? 'Invite Team Member' : tr(lang, 'addUser')}
+            </h5>
+            {isCloudMode && (
+              <p className="mb-3" style={{ fontSize: '13px', color: 'var(--muted)' }}>
+                No shared passwords. Invited staff sign in with their own verified Google or Email/Password account, and roles plus immutable past logs are enforced by Firestore rules.
+              </p>
+            )}
+            {err && <div className="sl-alert sl-alert-danger mb-3">{err}</div>}
+            <div className="row g-3 align-items-end">
+              <div className={isCloudMode ? 'col-12 col-md-4' : 'col-12 col-md-6 col-lg-3'}>
+                <label className="form-label fw-medium">
+                  {tr(lang, 'fullNameLabel')}
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+              <div className={isCloudMode ? 'col-12 col-md-4' : 'col-12 col-md-6 col-lg-3'}>
+                <label className="form-label fw-medium">
+                  {tr(lang, 'emailLabel')}
+                </label>
+                <input
+                  type="email"
+                  className="form-control"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+              {!isCloudMode && (
+                <div className="col-6 col-md-4 col-lg-2">
+                  <label className="form-label fw-medium">
+                    {tr(lang, 'passwordLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    className="form-control mono"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </div>
+              )}
+              <div className="col-6 col-md-4 col-lg-2">
+                <label className="form-label fw-medium">
+                  {tr(lang, 'roleLabel')}
+                </label>
+                <select
+                  className="form-select"
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as UserRole)}
+                >
+                  {roles.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-12 col-md-4 col-lg-2">
+                <button type="submit" className="btn btn-primary w-100">
+                  {isCloudMode ? 'Send Invite' : tr(lang, 'save')}
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
       </div>
 
       <div
@@ -620,73 +638,99 @@ export const UsersPage: React.FC<UsersPageProps> = ({
               </tr>
             </thead>
             <tbody>
-              {filtered.map((u) => (
-                <tr key={u.id}>
-                  <td className="fw-medium">{u.name}</td>
-                  <td className="mono">{u.email}</td>
-                  <td>
-                    <select
-                      className="form-select form-select-sm"
-                      style={{ width: '170px' }}
-                      value={u.role}
-                      onChange={(e) =>
-                        onUpdateUserRole(u.id, e.target.value as UserRole)
-                      }
-                      aria-label={`Role for ${u.name}`}
-                    >
-                      {roles.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <span
-                      className={`sl-badge ${
-                        u.status === 'Active'
-                          ? 'sl-badge-success'
-                          : u.status === 'Locked'
-                          ? 'sl-badge-danger'
-                          : 'sl-badge-secondary'
-                      }`}
-                    >
-                      {tr(lang, u.status)}
-                    </span>
-                  </td>
-                  <td>
-                    <div className="d-flex gap-2">
-                      {u.status === 'Locked' && (
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() => onUpdateUserStatus(u.id, 'Active')}
+              {filtered.map((u) => {
+                const isProtectedOwner = Boolean(isCloudMode && u.isWorkspaceOwner);
+                const disableRowControls = isProtectedOwner || !canManageCloudTeam;
+                const statusLabel = u.isPendingInvite
+                  ? u.status === 'Active'
+                    ? 'Pending Invite'
+                    : 'Revoked'
+                  : tr(lang, u.status);
+                return (
+                  <tr key={u.id}>
+                    <td className="fw-medium">
+                      {u.name}
+                      {isProtectedOwner && (
+                        <span
+                          className="ms-2 sl-badge sl-badge-info"
+                          style={{ fontSize: '11px' }}
                         >
-                          {tr(lang, 'unlockAccount')}
-                        </button>
+                          Owner
+                        </span>
                       )}
-                      {u.status === 'Active' && u.id !== user.id && (
-                        <button
-                          type="button"
-                          className="btn btn-outline-primary btn-sm"
-                          onClick={() => onUpdateUserStatus(u.id, 'Inactive')}
-                        >
-                          {tr(lang, 'Inactive')}
-                        </button>
-                      )}
-                      {u.status === 'Inactive' && (
-                        <button
-                          type="button"
-                          className="btn btn-outline-primary btn-sm"
-                          onClick={() => onUpdateUserStatus(u.id, 'Active')}
-                        >
-                          {tr(lang, 'Active')}
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="mono">{u.email}</td>
+                    <td>
+                      <select
+                        className="form-select form-select-sm"
+                        style={{ width: '170px' }}
+                        value={u.role}
+                        disabled={disableRowControls}
+                        onChange={(e) =>
+                          onUpdateUserRole(u.id, e.target.value as UserRole)
+                        }
+                        aria-label={`Role for ${u.name}`}
+                      >
+                        {roles.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <span
+                        className={`sl-badge ${
+                          u.isPendingInvite
+                            ? u.status === 'Active'
+                              ? 'sl-badge-warning'
+                              : 'sl-badge-secondary'
+                            : u.status === 'Active'
+                            ? 'sl-badge-success'
+                            : u.status === 'Locked'
+                            ? 'sl-badge-danger'
+                            : 'sl-badge-secondary'
+                        }`}
+                      >
+                        {statusLabel}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="d-flex gap-2">
+                        {!disableRowControls && u.status === 'Locked' && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => onUpdateUserStatus(u.id, 'Active')}
+                          >
+                            {tr(lang, 'unlockAccount')}
+                          </button>
+                        )}
+                        {!disableRowControls &&
+                          u.status === 'Active' &&
+                          u.id !== user.id && (
+                            <button
+                              type="button"
+                              className="btn btn-outline-primary btn-sm"
+                              onClick={() => onUpdateUserStatus(u.id, 'Inactive')}
+                            >
+                              {u.isPendingInvite ? 'Revoke' : tr(lang, 'Inactive')}
+                            </button>
+                          )}
+                        {!disableRowControls && u.status === 'Inactive' && (
+                          <button
+                            type="button"
+                            className="btn btn-outline-primary btn-sm"
+                            onClick={() => onUpdateUserStatus(u.id, 'Active')}
+                          >
+                            {u.isPendingInvite ? 'Re-enable' : tr(lang, 'Active')}
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

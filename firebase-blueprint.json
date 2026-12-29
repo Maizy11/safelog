@@ -243,6 +243,158 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "WorkspaceInvite": {
+      "title": "WorkspaceInvite",
+      "description": "Email-based role invitation issued by a factory workspace owner so workers can join with verified Firebase Auth.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "factoryName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "Admin",
+            "Production Staff",
+            "QA/QC Manager",
+            "Auditor",
+            "Lead Auditor",
+            "Top Management"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Accepted", "Revoked"]
+        },
+        "invitedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "acceptedBy": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "factoryName",
+        "email",
+        "name",
+        "role",
+        "status",
+        "invitedBy",
+        "acceptedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Verified team member inside a factory workspace with server-enforced role and status.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "Admin",
+            "Production Staff",
+            "QA/QC Manager",
+            "Auditor",
+            "Lead Auditor",
+            "Top Management"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Inactive", "Locked"]
+        },
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "workspaceId",
+        "email",
+        "name",
+        "role",
+        "status",
+        "inviteId",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -254,13 +406,21 @@
       "schema": { "$ref": "#/entities/Subscriber" },
       "description": "Pilot trial subscriber registrations and monthly plan selections (RM150/RM300/RM450/Custom)."
     },
+    "/workspaceInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/WorkspaceInvite" },
+      "description": "Owner-issued invitations binding a verified email address to a specific factory workspace and role."
+    },
     "/workspaces/{workspaceId}": {
       "schema": { "$ref": "#/entities/Workspace" },
       "description": "Blank-by-default factory workspaces isolated per subscriber UID."
     },
+    "/workspaces/{workspaceId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Server-enforced member roles and active/revoked status for multi-user factory workspaces."
+    },
     "/workspaces/{workspaceId}/records/{recordId}": {
       "schema": { "$ref": "#/entities/WorkspaceRecord" },
-      "description": "Typed factory compliance entities (batches, CCP readings, suppliers, lots, checklists, audits, NCRs, audit trail)."
+      "description": "Typed factory compliance entities (immutable append-only logs for CCP, compliance checklists, QC readings, and audit trail)."
     }
   }
 }

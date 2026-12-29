@@ -38,7 +38,11 @@ service cloud.firestore {
 
     function isAdmin() {
       return isVerifiedSignedIn() && (
-        request.auth.token.email == 'maizurah_maizurah_bi24@iluv.ums.edu.my' ||
+        request.auth.token.email in [
+          'maizurah_maizurah_bi24@iluv.ums.edu.my',
+          'hemaxhxx@gmail.com',
+          'shikinabdula@gmail.com'
+        ] ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -73,6 +77,51 @@ service cloud.firestore {
         'gateTemplate',
         'workspaceUser'
       ];
+    }
+
+    function isImmutableRecordKind(kind) {
+      return kind in ['auditTrail', 'ccpReading', 'complianceRecord', 'qualityReading'];
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isVerifiedSignedIn() &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    function isActiveWorkspaceMember(workspaceId) {
+      return isVerifiedSignedIn() &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data.status == 'Active';
+    }
+
+    function hasWorkspaceAccess(workspaceId) {
+      return isWorkspaceOwner(workspaceId) || isActiveWorkspaceMember(workspaceId);
+    }
+
+    function workspaceRole(workspaceId) {
+      return isWorkspaceOwner(workspaceId)
+        ? 'Admin'
+        : get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data.role;
+    }
+
+    function canCreateRecordKind(workspaceId, kind) {
+      return hasWorkspaceAccess(workspaceId) && (
+        workspaceRole(workspaceId) == 'Admin' ||
+        (workspaceRole(workspaceId) == 'QA/QC Manager' && kind != 'workspaceUser') ||
+        (workspaceRole(workspaceId) == 'Production Staff' && kind in ['materialLot', 'batch', 'ccpReading', 'complianceRecord', 'qualityReading', 'auditTrail']) ||
+        (workspaceRole(workspaceId) in ['Auditor', 'Lead Auditor'] && kind in ['complianceRecord', 'audit', 'ncr', 'auditTrail']) ||
+        (workspaceRole(workspaceId) == 'Top Management' && kind == 'auditTrail')
+      );
+    }
+
+    function canUpdateRecordKind(workspaceId, kind) {
+      return hasWorkspaceAccess(workspaceId) && (
+        workspaceRole(workspaceId) == 'Admin' ||
+        (workspaceRole(workspaceId) == 'QA/QC Manager' && !(kind in ['workspaceUser'])) ||
+        (workspaceRole(workspaceId) == 'Production Staff' && kind in ['materialLot', 'batch']) ||
+        (workspaceRole(workspaceId) in ['Auditor', 'Lead Auditor'] && kind in ['audit', 'ncr'])
+      );
     }
 
     // 3. Entity Validation Blueprints
@@ -153,6 +202,49 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidWorkspaceInvite(data, inviteId) {
+      return data.keys().hasAll([
+          'id', 'workspaceId', 'factoryName', 'email', 'name',
+          'role', 'status', 'invitedBy', 'acceptedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'workspaceId', 'factoryName', 'email', 'name',
+          'role', 'status', 'invitedBy', 'acceptedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == inviteId &&
+        isValidId(data.workspaceId) &&
+        data.factoryName is string && data.factoryName.size() >= 1 && data.factoryName.size() <= 160 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isValidUserRole(data.role) &&
+        data.status in ['Pending', 'Accepted', 'Revoked'] &&
+        isValidId(data.invitedBy) &&
+        data.acceptedBy is string && data.acceptedBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceMember(data, workspaceId, memberUid) {
+      return data.keys().hasAll([
+          'uid', 'workspaceId', 'email', 'name', 'role', 'status', 'inviteId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'workspaceId', 'email', 'name', 'role', 'status', 'inviteId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == memberUid &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == workspaceId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isValidUserRole(data.role) &&
+        data.status in ['Active', 'Inactive', 'Locked'] &&
+        isValidId(data.inviteId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // 4. Admins Registry
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && isAdmin();
@@ -206,11 +298,76 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(userId);
     }
 
-    // 6. Isolated Blank Factory Workspaces
+    // 6. Workspace Team Invitations (Email -> Role binding)
+    match /workspaceInvites/{inviteId} {
+      allow get: if isVerifiedSignedIn() &&
+        isValidId(inviteId) &&
+        (
+          isAdmin() ||
+          existing().invitedBy == request.auth.uid ||
+          existing().email == request.auth.token.email
+        );
+
+      allow list: if isVerifiedSignedIn() &&
+        (
+          isAdmin() ||
+          resource.data.invitedBy == request.auth.uid ||
+          resource.data.email == request.auth.token.email
+        );
+
+      allow create: if isVerifiedSignedIn() &&
+        isValidId(inviteId) &&
+        isValidWorkspaceInvite(incoming(), inviteId) &&
+        incoming().invitedBy == request.auth.uid &&
+        incoming().status == 'Pending' &&
+        incoming().acceptedBy == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isWorkspaceOwner(incoming().workspaceId);
+
+      allow update: if isVerifiedSignedIn() &&
+        isValidId(inviteId) &&
+        isValidWorkspaceInvite(incoming(), inviteId) &&
+        incoming().id == existing().id &&
+        incoming().workspaceId == existing().workspaceId &&
+        incoming().email == existing().email &&
+        incoming().invitedBy == existing().invitedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isWorkspaceOwner(existing().workspaceId) &&
+            incoming().acceptedBy == existing().acceptedBy &&
+            incoming().status in ['Pending', 'Revoked'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'name', 'status', 'updatedAt'])
+          ) ||
+          (
+            existing().status == 'Pending' &&
+            existing().email == request.auth.token.email &&
+            incoming().status == 'Accepted' &&
+            incoming().acceptedBy == request.auth.uid &&
+            incoming().role == existing().role &&
+            incoming().name == existing().name &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedBy', 'updatedAt']) &&
+            existsAfter(/databases/$(database)/documents/workspaces/$(existing().workspaceId)/members/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if isVerifiedSignedIn() &&
+        isValidId(inviteId) &&
+        (isAdmin() || isWorkspaceOwner(existing().workspaceId));
+    }
+
+    // 7. Isolated Factory Workspaces
     match /workspaces/{workspaceId} {
       allow get: if isVerifiedSignedIn() &&
         isValidId(workspaceId) &&
-        (existing().ownerId == request.auth.uid || isAdmin());
+        (
+          existing().ownerId == request.auth.uid ||
+          isAdmin() ||
+          isActiveWorkspaceMember(workspaceId)
+        );
 
       allow list: if isVerifiedSignedIn() &&
         (isAdmin() || resource.data.ownerId == request.auth.uid);
@@ -239,28 +396,76 @@ service cloud.firestore {
 
       allow delete: if isAdmin() && isValidId(workspaceId);
 
-      // 7. Workspace Compliance Records Subcollection (Master Gate)
-      match /records/{recordId} {
+      // 8. Verified Workspace Members (Server-Enforced RBAC)
+      match /members/{memberUid} {
         allow get: if isVerifiedSignedIn() &&
           isValidId(workspaceId) &&
-          isValidId(recordId) &&
+          isValidId(memberUid) &&
           (
             isAdmin() ||
-            (
-              existing().ownerId == request.auth.uid &&
-              get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid
-            )
+            memberUid == request.auth.uid ||
+            isWorkspaceOwner(workspaceId)
           );
 
         allow list: if isVerifiedSignedIn() &&
           isValidId(workspaceId) &&
           (
             isAdmin() ||
+            isWorkspaceOwner(workspaceId) ||
+            resource.data.uid == request.auth.uid
+          );
+
+        allow create: if isVerifiedSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(memberUid) &&
+          isValidWorkspaceMember(incoming(), workspaceId, memberUid) &&
+          incoming().uid == request.auth.uid &&
+          incoming().email == request.auth.token.email &&
+          incoming().status == 'Active' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteId)) &&
+          get(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteId)).data.workspaceId == workspaceId &&
+          get(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteId)).data.email == request.auth.token.email &&
+          get(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteId)).data.role == incoming().role &&
+          get(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteId)).data.status == 'Pending' &&
+          getAfter(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteId)).data.status == 'Accepted' &&
+          getAfter(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteId)).data.acceptedBy == request.auth.uid;
+
+        allow update: if isVerifiedSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(memberUid) &&
+          isValidWorkspaceMember(incoming(), workspaceId, memberUid) &&
+          incoming().uid == existing().uid &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().email == existing().email &&
+          incoming().inviteId == existing().inviteId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
             (
-              resource.data.ownerId == request.auth.uid &&
-              get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid
+              isWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'name', 'updatedAt'])
             )
           );
+
+        allow delete: if isVerifiedSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(memberUid) &&
+          (isAdmin() || isWorkspaceOwner(workspaceId));
+      }
+
+      // 9. Workspace Compliance Records Subcollection (Master Gate + Immutable Logs)
+      match /records/{recordId} {
+        allow get: if isVerifiedSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          (isAdmin() || hasWorkspaceAccess(workspaceId));
+
+        allow list: if isVerifiedSignedIn() &&
+          isValidId(workspaceId) &&
+          (isAdmin() || hasWorkspaceAccess(workspaceId));
 
         allow create: if isVerifiedSignedIn() &&
           isValidId(workspaceId) &&
@@ -269,13 +474,14 @@ service cloud.firestore {
           incoming().ownerId == request.auth.uid &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+          canCreateRecordKind(workspaceId, incoming().kind);
 
+        // Append-only logs (auditTrail, ccpReading, complianceRecord, qualityReading) can NEVER be edited by anyone.
         allow update: if isVerifiedSignedIn() &&
           isValidId(workspaceId) &&
           isValidId(recordId) &&
           isValidWorkspaceRecord(incoming(), workspaceId, recordId) &&
-          existing().kind != 'auditTrail' &&
+          !isImmutableRecordKind(existing().kind) &&
           incoming().kind == existing().kind &&
           incoming().ownerId == existing().ownerId &&
           incoming().workspaceId == existing().workspaceId &&
@@ -285,14 +491,17 @@ service cloud.firestore {
           (
             isAdmin() ||
             (
-              existing().ownerId == request.auth.uid &&
               !(existing().status in ['Closed', 'Resolved']) &&
-              get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid &&
+              canUpdateRecordKind(workspaceId, existing().kind) &&
               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'payload', 'updatedAt'])
             )
           );
 
-        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(recordId);
+        // Append-only compliance logs cannot be deleted; other records only by platform admin.
+        allow delete: if isAdmin() &&
+          isValidId(workspaceId) &&
+          isValidId(recordId) &&
+          !isImmutableRecordKind(existing().kind);
       }
     }
   }

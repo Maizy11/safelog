@@ -18,6 +18,16 @@ interface LoginPageProps {
     name?: string;
     error?: string;
   }>;
+  onFirebaseEmailLogin?: (
+    email: string,
+    password: string
+  ) => Promise<{
+    ok: boolean;
+    needsOnboarding?: boolean;
+    email?: string;
+    name?: string;
+    error?: string;
+  }>;
   onCreateCloudPilot: (payload: {
     name: string;
     factoryName: string;
@@ -69,6 +79,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   onLoginSuccess,
   onFailedAttempt,
   onGoogleLogin,
+  onFirebaseEmailLogin,
   onCreateCloudPilot,
   onEnterConfirmedWorkspace,
   onExploreDemoFromConfirm,
@@ -155,7 +166,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setFullName(derived);
   };
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     const trimmed = username.trim().toLowerCase();
@@ -171,6 +182,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     );
 
     if (!found) {
+      if (trimmed.includes('@') && onFirebaseEmailLogin) {
+        const res = await onFirebaseEmailLogin(username.trim(), password);
+        if (!res.ok) {
+          setErrorMsg(res.error || tr(lang, 'invalidCredentials'));
+          return;
+        }
+        if (res.needsOnboarding) {
+          setAuthMode('signup');
+          if (res.email) setSignupEmail(res.email);
+          if (res.name) {
+            setFullName(res.name);
+            setNameManuallyEdited(true);
+          }
+        }
+        return;
+      }
       setErrorMsg(tr(lang, 'invalidCredentials'));
       return;
     }

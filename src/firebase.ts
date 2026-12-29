@@ -3,6 +3,8 @@ import {
   getAuth,
   getRedirectResult,
   GoogleAuthProvider,
+  sendEmailVerification,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -45,9 +47,17 @@ import {
   Supplier,
   User,
   UserRole,
+  UserStatus,
+  WorkspaceInvite,
+  WorkspaceMember,
 } from './types';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'maizurah_maizurah_bi24@iluv.ums.edu.my';
+export const BOOTSTRAPPED_ADMIN_EMAILS = [
+  'maizurah_maizurah_bi24@iluv.ums.edu.my',
+  'hemaxhxx@gmail.com',
+  'shikinabdula@gmail.com',
+] as const;
 const VERCEL_PROD_HOST = 'safelog-nine.vercel.app';
 const isVercelProd =
   typeof window !== 'undefined' &&
@@ -141,6 +151,13 @@ export type WorkspaceRecordKind =
   | 'gateTemplate'
   | 'workspaceUser';
 
+export const IMMUTABLE_RECORD_KINDS = new Set<WorkspaceRecordKind>([
+  'auditTrail',
+  'ccpReading',
+  'complianceRecord',
+  'qualityReading',
+]);
+
 // Tracks document IDs known to exist in the active Firestore workspace so saves use updateDoc vs setDoc cleanly
 const existingWorkspaceRecordIds = new Set<string>();
 
@@ -166,15 +183,33 @@ function stripUndefined<T>(value: T): T {
 }
 
 export function isVerifiedAdminUser(fbUser: FirebaseUser | null): boolean {
+  const email = (fbUser?.email || '').toLowerCase();
   return (
     Boolean(fbUser?.emailVerified) &&
-    (fbUser?.email || '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()
+    BOOTSTRAPPED_ADMIN_EMAILS.some((adminEmail) => adminEmail.toLowerCase() === email)
   );
 }
 
 export async function signInWithGooglePopup(): Promise<FirebaseUser> {
   const cred = await signInWithPopup(auth, googleProvider);
   return cred.user;
+}
+
+export async function signInWithFirebaseEmail(
+  email: string,
+  password: string
+): Promise<{ user: FirebaseUser; needsVerification: boolean }> {
+  const cred = await signInWithEmailAndPassword(auth, email, password);
+  if (!cred.user.emailVerified) {
+    try {
+      await sendEmailVerification(cred.user);
+    } catch {
+      // Ignore rate-limit / transient verification email errors
+    }
+    await signOut(auth);
+    return { user: cred.user, needsVerification: true };
+  }
+  return { user: cred.user, needsVerification: false };
 }
 
 export function canUseRedirectFallback(): boolean {
@@ -358,6 +393,247 @@ export async function createTrialSubscriberAndWorkspace(params: {
   return { subscriber, ownerUser };
 }
 
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase().slice(0, 160);
+}
+
+function parseWorkspaceInvite(
+  id: string,
+  data: Record<string, unknown>
+): WorkspaceInvite {
+  const statusRaw = String(data.status || 'Pending');
+  const status: WorkspaceInvite['status'] =
+    statusRaw === 'Accepted' || statusRaw === 'Revoked' ? statusRaw : 'Pending';
+  return {
+    id: String(data.id || id),
+    workspaceId: String(data.workspaceId || ''),
+    factoryName: String(data.factoryName || ''),
+    email: normalizeEmail(String(data.email || '')),
+    name: String(data.name || ''),
+    role: data.role as UserRole,
+    status,
+    invitedBy: String(data.invitedBy || ''),
+    acceptedBy: String(data.acceptedBy || ''),
+  };
+}
+
+function parseWorkspaceMember(
+  uid: string,
+  data: Record<string, unknown>
+): WorkspaceMember {
+  const statusRaw = String(data.status || 'Active');
+  const status: UserStatus =
+    statusRaw === 'Inactive' || statusRaw === 'Locked' ? statusRaw : 'Active';
+  return {
+    uid: String(data.uid || uid),
+    workspaceId: String(data.workspaceId || ''),
+    email: normalizeEmail(String(data.email || '')),
+    name: String(data.name || ''),
+    role: data.role as UserRole,
+    status,
+    inviteId: String(data.inviteId || ''),
+  };
+}
+
+export async function createWorkspaceInvite(params: {
+  workspaceId: string;
+  factoryName: string;
+  invitedBy: string;
+  name: string;
+  email: string;
+  role: UserRole;
+}): Promise<WorkspaceInvite> {
+  const id = sanitizeId(
+    `INV-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  );
+  const invite: WorkspaceInvite = {
+    id,
+    workspaceId: sanitizeId(params.workspaceId),
+    factoryName: params.factoryName.trim().slice(0, 160) || 'SafeLog Factory',
+    email: normalizeEmail(params.email),
+    name: params.name.trim().slice(0, 120),
+    role: params.role,
+    status: 'Pending',
+    invitedBy: sanitizeId(params.invitedBy),
+    acceptedBy: '',
+  };
+  const path = `workspaceInvites/${id}`;
+  try {
+    await setDoc(doc(db, 'workspaceInvites', id), {
+      ...invite,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return invite;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateWorkspaceInvite(params: {
+  inviteId: string;
+  role: UserRole;
+  name: string;
+  status: 'Pending' | 'Revoked';
+}): Promise<void> {
+  const safeId = sanitizeId(params.inviteId);
+  const path = `workspaceInvites/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'workspaceInvites', safeId), {
+      role: params.role,
+      name: params.name.trim().slice(0, 120),
+      status: params.status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function findPendingInviteForEmail(
+  email: string
+): Promise<WorkspaceInvite | null> {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return null;
+  const path = 'workspaceInvites';
+  try {
+    const q = query(
+      collection(db, 'workspaceInvites'),
+      where('email', '==', normalized),
+      where('status', '==', 'Pending'),
+      limit(1)
+    );
+    const snap = await getDocs(q);
+    if (snap.empty) return null;
+    const d = snap.docs[0];
+    return parseWorkspaceInvite(d.id, d.data());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function findAcceptedInvitesForEmail(
+  email: string
+): Promise<WorkspaceInvite[]> {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return [];
+  const path = 'workspaceInvites';
+  try {
+    const q = query(
+      collection(db, 'workspaceInvites'),
+      where('email', '==', normalized),
+      where('status', '==', 'Accepted'),
+      limit(5)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => parseWorkspaceInvite(d.id, d.data()));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function getWorkspaceMemberProfile(
+  workspaceId: string,
+  memberUid: string
+): Promise<WorkspaceMember | null> {
+  const wsId = sanitizeId(workspaceId);
+  const uid = sanitizeId(memberUid);
+  const path = `workspaces/${wsId}/members/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'workspaces', wsId, 'members', uid));
+    if (!snap.exists()) return null;
+    return parseWorkspaceMember(snap.id, snap.data());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function acceptWorkspaceInvite(
+  fbUser: FirebaseUser,
+  invite: WorkspaceInvite
+): Promise<WorkspaceMember> {
+  const uid = sanitizeId(fbUser.uid);
+  const wsId = sanitizeId(invite.workspaceId);
+  const inviteId = sanitizeId(invite.id);
+  const email = normalizeEmail(fbUser.email || invite.email);
+  const member: WorkspaceMember = {
+    uid,
+    workspaceId: wsId,
+    email,
+    name: invite.name.trim().slice(0, 120) || fbUser.displayName || 'Team Member',
+    role: invite.role,
+    status: 'Active',
+    inviteId,
+  };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'workspaces', wsId, 'members', uid), {
+    ...member,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.update(doc(db, 'workspaceInvites', inviteId), {
+    status: 'Accepted',
+    acceptedBy: uid,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+    return member;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `workspaces/${wsId}/members/${uid}`);
+  }
+}
+
+export async function updateWorkspaceMember(params: {
+  workspaceId: string;
+  memberUid: string;
+  role: UserRole;
+  status: UserStatus;
+  name: string;
+}): Promise<void> {
+  const wsId = sanitizeId(params.workspaceId);
+  const uid = sanitizeId(params.memberUid);
+  const path = `workspaces/${wsId}/members/${uid}`;
+  try {
+    await updateDoc(doc(db, 'workspaces', wsId, 'members', uid), {
+      role: params.role,
+      status: params.status,
+      name: params.name.trim().slice(0, 120),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function loadWorkspaceTeam(
+  workspaceId: string,
+  ownerUid: string
+): Promise<{ members: WorkspaceMember[]; invites: WorkspaceInvite[] }> {
+  const wsId = sanitizeId(workspaceId);
+  const uid = sanitizeId(ownerUid);
+  try {
+    const [membersSnap, invitesSnap] = await Promise.all([
+      getDocs(query(collection(db, 'workspaces', wsId, 'members'), limit(100))),
+      getDocs(
+        query(
+          collection(db, 'workspaceInvites'),
+          where('invitedBy', '==', uid),
+          limit(100)
+        )
+      ),
+    ]);
+    return {
+      members: membersSnap.docs.map((d) => parseWorkspaceMember(d.id, d.data())),
+      invites: invitesSnap.docs.map((d) => parseWorkspaceInvite(d.id, d.data())),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `workspaces/${wsId}/members`);
+  }
+}
+
 export async function loadWorkspaceFromFirestore(
   workspaceId: string,
   ownerUser: User
@@ -367,27 +643,38 @@ export async function loadWorkspaceFromFirestore(
   existingWorkspaceRecordIds.clear();
 
   let offlineMode = false;
+  let workspaceFactoryName = ownerUser.factoryName || '';
   try {
     const wsSnap = await getDoc(doc(db, 'workspaces', workspaceId));
     if (wsSnap.exists()) {
-      offlineMode = Boolean(wsSnap.data().offlineMode);
+      const wsData = wsSnap.data();
+      offlineMode = Boolean(wsData.offlineMode);
+      if (wsData.factoryName && !workspaceFactoryName) {
+        workspaceFactoryName = String(wsData.factoryName);
+      }
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, wsPath);
   }
 
-  const base = createBlankWorkspaceState(ownerUser);
+  const normalizedOwnerUser: User = {
+    ...ownerUser,
+    factoryName: workspaceFactoryName || ownerUser.factoryName,
+    isWorkspaceOwner:
+      ownerUser.isWorkspaceOwner ?? ownerUser.uid === workspaceId,
+  };
+
+  const base = createBlankWorkspaceState(normalizedOwnerUser);
   base.offlineMode = offlineMode;
 
   try {
     const q = query(
       collection(db, 'workspaces', workspaceId, 'records'),
-      where('ownerId', '==', workspaceId),
+      where('workspaceId', '==', workspaceId),
       limit(250)
     );
     const snap = await getDocs(q);
 
-    const extraUsers: User[] = [];
     const customGateTemplates = new Map<string, QualityGateTemplate>();
 
     snap.docs.forEach((docSnap) => {
@@ -453,10 +740,7 @@ export async function loadWorkspaceFromFirestore(
           break;
         }
         case 'workspaceUser': {
-          const usr = payload as unknown as User;
-          if (usr.id !== ownerUser.id) {
-            extraUsers.push(usr);
-          }
+          // Legacy local user records are superseded by server-verified /members and /workspaceInvites.
           break;
         }
       }
@@ -470,7 +754,51 @@ export async function loadWorkspaceFromFirestore(
     base.materialLots.sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
     base.batches.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     base.auditTrail.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-    base.users = [ownerUser, ...extraUsers];
+
+    if (normalizedOwnerUser.isWorkspaceOwner && normalizedOwnerUser.uid) {
+      const { members, invites } = await loadWorkspaceTeam(
+        workspaceId,
+        normalizedOwnerUser.uid
+      );
+      const memberUsers: User[] = members
+        .filter((m) => m.uid !== normalizedOwnerUser.id)
+        .map((m) => ({
+          id: m.uid,
+          uid: m.uid,
+          workspaceId: m.workspaceId,
+          workspaceMode: 'cloud',
+          name: m.name,
+          email: m.email,
+          password: '',
+          role: m.role,
+          status: m.status,
+          failedAttempts: 0,
+          factoryName: workspaceFactoryName || undefined,
+          inviteId: m.inviteId,
+          isPendingInvite: false,
+          isWorkspaceOwner: false,
+        }));
+      const pendingInviteUsers: User[] = invites
+        .filter((inv) => inv.status !== 'Accepted')
+        .map((inv) => ({
+          id: inv.id,
+          workspaceId: inv.workspaceId,
+          workspaceMode: 'cloud',
+          name: inv.name,
+          email: inv.email,
+          password: '',
+          role: inv.role,
+          status: inv.status === 'Revoked' ? 'Inactive' : 'Active',
+          failedAttempts: 0,
+          factoryName: inv.factoryName,
+          inviteId: inv.id,
+          isPendingInvite: true,
+          isWorkspaceOwner: false,
+        }));
+      base.users = [normalizedOwnerUser, ...memberUsers, ...pendingInviteUsers];
+    } else {
+      base.users = [normalizedOwnerUser];
+    }
 
     if (customGateTemplates.size > 0) {
       const mergedTemplates = base.gateTemplates.map(
@@ -508,7 +836,7 @@ export async function saveWorkspaceRecord(params: {
 
   try {
     if (
-      params.kind !== 'auditTrail' &&
+      !IMMUTABLE_RECORD_KINDS.has(params.kind) &&
       existingWorkspaceRecordIds.has(safeId)
     ) {
       await updateDoc(docRef, {
