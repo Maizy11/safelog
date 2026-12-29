@@ -29,6 +29,7 @@ import {
   createWorkspaceInvite,
   findAcceptedInvitesForEmail,
   findPendingInviteForEmail,
+  getAuthErrorCode,
   getGoogleSignInErrorKey,
   getSubscriberProfile,
   getWorkspaceMemberProfile,
@@ -557,10 +558,12 @@ export default function App() {
 
   const googleSignInErrorMessage = (err: unknown) => {
     console.error('Google sign-in failed:', err);
-    return tr(lang, getGoogleSignInErrorKey(err)).replace(
+    const code = getAuthErrorCode(err);
+    const base = tr(lang, getGoogleSignInErrorKey(err)).replace(
       '{host}',
       window.location.hostname
     );
+    return code ? `${base} (${code})` : base;
   };
 
   const pushToast = (text: string) => {
@@ -1052,6 +1055,46 @@ export default function App() {
       setWorkspaceMode('cloud');
       setCurrentUserId(cloudOwnerId);
       setActivePage('dashboard');
+    }
+  };
+
+  const handleGoogleRedirectLogin = async () => {
+    setAuthBusy(true);
+    try {
+      sessionStorage.setItem(
+        STORAGE_PENDING_REDIRECT_KEY,
+        JSON.stringify({ type: 'login' })
+      );
+      await signInWithGoogleRedirect();
+    } catch (err) {
+      setAuthBusy(false);
+      setRedirectError(googleSignInErrorMessage(err));
+    }
+  };
+
+  const handleGoogleRedirectSignup = async (payload: {
+    name: string;
+    factoryName: string;
+    email: string;
+    phone?: string;
+    role: UserRole;
+    selectedPlan: PlanTier;
+    certifications?: string[];
+    referralSource?: string;
+    quoteNotes?: string;
+  }) => {
+    setAuthBusy(true);
+    setPendingConfirmedCloud(true);
+    try {
+      sessionStorage.setItem(
+        STORAGE_PENDING_REDIRECT_KEY,
+        JSON.stringify({ type: 'signup', payload })
+      );
+      await signInWithGoogleRedirect();
+    } catch (err) {
+      setPendingConfirmedCloud(false);
+      setAuthBusy(false);
+      setRedirectError(googleSignInErrorMessage(err));
     }
   };
 
@@ -2099,6 +2142,9 @@ export default function App() {
           onLoginSuccess={handleLoginSuccess}
           onFailedAttempt={handleFailedAttempt}
           onGoogleLogin={handleGoogleLogin}
+          onGoogleRedirectLogin={handleGoogleRedirectLogin}
+          onGoogleRedirectSignup={handleGoogleRedirectSignup}
+          canUseRedirect={canUseRedirectFallback()}
           onFirebaseEmailLogin={handleFirebaseEmailLogin}
           onCreateCloudPilot={handleCreateCloudPilot}
           onEnterConfirmedWorkspace={handleEnterConfirmedWorkspace}

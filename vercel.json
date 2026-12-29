@@ -11,7 +11,7 @@
   ],
   "headers": [
     {
-      "source": "/(.*)",
+      "source": "/((?!__/auth/|__/firebase/).*)",
       "headers": [
         {
           "key": "Cross-Origin-Opener-Policy",

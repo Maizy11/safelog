@@ -190,9 +190,18 @@ export function isVerifiedAdminUser(fbUser: FirebaseUser | null): boolean {
   );
 }
 
+let activeGooglePopupPromise: Promise<FirebaseUser> | null = null;
+
 export async function signInWithGooglePopup(): Promise<FirebaseUser> {
-  const cred = await signInWithPopup(auth, googleProvider);
-  return cred.user;
+  if (activeGooglePopupPromise) {
+    return activeGooglePopupPromise;
+  }
+  activeGooglePopupPromise = signInWithPopup(auth, googleProvider)
+    .then((cred) => cred.user)
+    .finally(() => {
+      activeGooglePopupPromise = null;
+    });
+  return activeGooglePopupPromise;
 }
 
 export async function signInWithFirebaseEmail(
@@ -221,13 +230,16 @@ export function canUseRedirectFallback(): boolean {
   );
 }
 
+export function getAuthErrorCode(error: unknown): string {
+  if (error !== null && typeof error === 'object' && 'code' in error) {
+    return String((error as { code: unknown }).code);
+  }
+  return '';
+}
+
 export function isPopupBlockedError(error: unknown): boolean {
-  return (
-    error !== null &&
-    typeof error === 'object' &&
-    'code' in error &&
-    String((error as { code: unknown }).code) === 'auth/popup-blocked'
-  );
+  const code = getAuthErrorCode(error);
+  return code === 'auth/popup-blocked' || code === 'auth/web-storage-unsupported';
 }
 
 export async function signInWithGoogleRedirect(): Promise<void> {
@@ -247,10 +259,7 @@ export type GoogleSignInErrorKey =
   | 'googleActivationFailed';
 
 export function getGoogleSignInErrorKey(error: unknown): GoogleSignInErrorKey {
-  const code =
-    error && typeof error === 'object' && 'code' in error
-      ? String((error as { code: unknown }).code)
-      : '';
+  const code = getAuthErrorCode(error);
   switch (code) {
     case 'auth/popup-blocked':
       return 'googlePopupBlocked';

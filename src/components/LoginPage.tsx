@@ -18,6 +18,19 @@ interface LoginPageProps {
     name?: string;
     error?: string;
   }>;
+  onGoogleRedirectLogin?: () => void;
+  onGoogleRedirectSignup?: (payload: {
+    name: string;
+    factoryName: string;
+    email: string;
+    phone?: string;
+    role: UserRole;
+    selectedPlan: PlanTier;
+    certifications?: string[];
+    referralSource?: string;
+    quoteNotes?: string;
+  }) => void;
+  canUseRedirect?: boolean;
   onFirebaseEmailLogin?: (
     email: string,
     password: string
@@ -79,6 +92,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   onLoginSuccess,
   onFailedAttempt,
   onGoogleLogin,
+  onGoogleRedirectLogin,
+  onGoogleRedirectSignup,
+  canUseRedirect = false,
   onFirebaseEmailLogin,
   onCreateCloudPilot,
   onEnterConfirmedWorkspace,
@@ -884,15 +900,28 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
                 {errorMsg && (
                   <div className="sl-alert sl-alert-danger mb-3" role="alert">
-                    <i className="bi bi-exclamation-circle me-2" />
-                    {errorMsg}
+                    <div>
+                      <i className="bi bi-exclamation-circle me-2" />
+                      {errorMsg}
+                    </div>
+                    {canUseRedirect && onGoogleRedirectLogin && (
+                      <button
+                        type="button"
+                        className="btn btn-outline-primary btn-sm mt-2"
+                        disabled={authBusy}
+                        onClick={onGoogleRedirectLogin}
+                      >
+                        <i className="bi bi-google me-1" />
+                        Continue with Google in this tab (no popup)
+                      </button>
+                    )}
                   </div>
                 )}
 
                 {/* Google Sign-In for Cloud Pilot Subscribers & Owner Admin */}
                 <button
                   type="button"
-                  className="btn btn-outline-primary w-100 d-flex align-items-center justify-content-center gap-2 mb-3"
+                  className="btn btn-outline-primary w-100 d-flex align-items-center justify-content-center gap-2 mb-1"
                   onClick={handleGoogleClick}
                   disabled={authBusy}
                 >
@@ -903,6 +932,21 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       : tr(lang, 'googleSignInBtn')}
                   </span>
                 </button>
+                {canUseRedirect && onGoogleRedirectLogin ? (
+                  <div className="text-center mb-3">
+                    <button
+                      type="button"
+                      className="btn btn-link p-0 text-decoration-none"
+                      style={{ fontSize: '12px', color: 'var(--muted)' }}
+                      disabled={authBusy}
+                      onClick={onGoogleRedirectLogin}
+                    >
+                      Popup blocked or cancelled? Sign in using this tab instead
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mb-3" />
+                )}
 
                 <div className="d-flex align-items-center gap-2 mb-3">
                   <hr className="flex-grow-1 m-0" style={{ borderColor: 'var(--line)' }} />
@@ -1312,8 +1356,41 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
                 {signupError && (
                   <div className="sl-alert sl-alert-danger mb-2" role="alert">
-                    <i className="bi bi-exclamation-circle me-2" />
-                    {signupError}
+                    <div>
+                      <i className="bi bi-exclamation-circle me-2" />
+                      {signupError}
+                    </div>
+                    {canUseRedirect &&
+                      onGoogleRedirectSignup &&
+                      fullName.trim() &&
+                      factoryName.trim() &&
+                      signupEmail.trim() &&
+                      pilotConsent && (
+                        <button
+                          type="button"
+                          className="btn btn-outline-primary btn-sm mt-2"
+                          disabled={authBusy}
+                          onClick={() =>
+                            onGoogleRedirectSignup({
+                              name: fullName.trim(),
+                              factoryName: factoryName.trim(),
+                              email: signupEmail.trim(),
+                              phone: phone.trim() || undefined,
+                              role: signupRole,
+                              selectedPlan,
+                              certifications: getResolvedCertifications(),
+                              referralSource: referralSource || undefined,
+                              quoteNotes:
+                                selectedPlan === 'Custom'
+                                  ? quoteNotes.trim() || undefined
+                                  : undefined,
+                            })
+                          }
+                        >
+                          <i className="bi bi-google me-1" />
+                          Continue with Google in this tab (no popup)
+                        </button>
+                      )}
                   </div>
                 )}
 
