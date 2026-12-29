@@ -114,6 +114,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(Boolean(rememberedEmail));
   const [errorMsg, setErrorMsg] = useState('');
+  const [errorSource, setErrorSource] = useState<'google' | 'password' | null>(null);
   const [showMobileDemo, setShowMobileDemo] = useState(false);
 
   // Create Free Trial Account state (Cloud blank workspace)
@@ -130,6 +131,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [signupRole, setSignupRole] = useState<UserRole>('Admin');
   const [pilotConsent, setPilotConsent] = useState(true);
   const [signupError, setSignupError] = useState('');
+  const [signupErrorSource, setSignupErrorSource] = useState<'google' | 'form' | null>(null);
 
   const [manualRole, setManualRole] = useState<
     'admin' | 'qa' | 'prod' | 'audit' | null
@@ -157,7 +159,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   useEffect(() => {
     if (redirectError) {
       setErrorMsg(redirectError);
+      setErrorSource('google');
       setSignupError(redirectError);
+      setSignupErrorSource('google');
     }
   }, [redirectError]);
 
@@ -167,6 +171,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setUsername(email);
     setPassword(pass);
     setErrorMsg('');
+    setErrorSource(null);
   };
 
   // Auto-fill Full Name from email prefix unless user manually edited name
@@ -185,9 +190,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setErrorSource(null);
     const trimmed = username.trim().toLowerCase();
     if (!trimmed || !password) {
       setErrorMsg(tr(lang, 'invalidCredentials'));
+      setErrorSource('password');
       return;
     }
 
@@ -202,6 +209,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         const res = await onFirebaseEmailLogin(username.trim(), password);
         if (!res.ok) {
           setErrorMsg(res.error || tr(lang, 'invalidCredentials'));
+          setErrorSource('password');
           return;
         }
         if (res.needsOnboarding) {
@@ -215,16 +223,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         return;
       }
       setErrorMsg(tr(lang, 'invalidCredentials'));
+      setErrorSource('password');
       return;
     }
 
     if (found.status === 'Locked') {
       setErrorMsg(tr(lang, 'accountLockedError'));
+      setErrorSource('password');
       return;
     }
 
     if (found.status === 'Inactive') {
       setErrorMsg(tr(lang, 'accountInactiveError'));
+      setErrorSource('password');
       return;
     }
 
@@ -235,6 +246,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       } else {
         setErrorMsg(tr(lang, 'invalidCredentials'));
       }
+      setErrorSource('password');
       return;
     }
 
@@ -243,9 +255,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
   const handleGoogleClick = async () => {
     setErrorMsg('');
+    setErrorSource(null);
     const res = await onGoogleLogin();
     if (!res.ok) {
       setErrorMsg(res.error || tr(lang, 'googleActivationFailed'));
+      setErrorSource('google');
       return;
     }
     if (res.needsOnboarding) {
@@ -296,12 +310,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const handleSignupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSignupError('');
+    setSignupErrorSource(null);
     if (!fullName.trim() || !factoryName.trim() || !signupEmail.trim()) {
       setSignupError(tr(lang, 'requiredField'));
+      setSignupErrorSource('form');
       return;
     }
     if (!pilotConsent) {
       setSignupError(tr(lang, 'errPilotConsent'));
+      setSignupErrorSource('form');
       return;
     }
     const res = await onCreateCloudPilot({
@@ -317,6 +334,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     });
     if (!res.ok) {
       setSignupError(res.error || tr(lang, 'googleActivationFailed'));
+      setSignupErrorSource('google');
       return;
     }
     if (res.createdUser) {
@@ -904,17 +922,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       <i className="bi bi-exclamation-circle me-2" />
                       {errorMsg}
                     </div>
-                    {canUseRedirect && onGoogleRedirectLogin && (
-                      <button
-                        type="button"
-                        className="btn btn-outline-primary btn-sm mt-2"
-                        disabled={authBusy}
-                        onClick={onGoogleRedirectLogin}
-                      >
-                        <i className="bi bi-google me-1" />
-                        Continue with Google in this tab (no popup)
-                      </button>
-                    )}
+                    {errorSource === 'google' &&
+                      canUseRedirect &&
+                      onGoogleRedirectLogin && (
+                        <button
+                          type="button"
+                          className="btn btn-outline-primary btn-sm mt-2"
+                          disabled={authBusy}
+                          onClick={onGoogleRedirectLogin}
+                        >
+                          <i className="bi bi-google me-1" />
+                          Continue with Google in this tab (no popup)
+                        </button>
+                      )}
                   </div>
                 )}
 
@@ -1360,7 +1380,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       <i className="bi bi-exclamation-circle me-2" />
                       {signupError}
                     </div>
-                    {canUseRedirect &&
+                    {signupErrorSource === 'google' &&
+                      canUseRedirect &&
                       onGoogleRedirectSignup &&
                       fullName.trim() &&
                       factoryName.trim() &&
